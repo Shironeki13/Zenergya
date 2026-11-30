@@ -24,6 +24,8 @@ export type FactureCMI = { contrat: string; activite: string; factureJusquAu: st
 export type Correspondances = {
     societe: string; agence: string; secteur: string; responsableFacturation: string;
     agences?: Record<string, string>;
+    typeClient?: 'Public' | 'Privé';       // prime sur la contrathèque
+    typologie?: string;                    // prime sur la contrathèque
     conditionsPaiement: Record<string, string>;
     tva: Record<string, string>;           // taux → code (« 20 » → « TVA20 »)
     termes: { echu: string; echoir: string };
@@ -101,14 +103,16 @@ export function reprendre(p: {
     if (new Set(prive).size > 1) ajoute('attention', 'Client', `Privé / Public différent selon les documents de la contrathèque (${[...new Set(prive)].join(', ')}).`);
     if (!kPayeur) ajoute('bloquant', 'Client', `Le payeur ${p.payeur} n'est pas dans la table clients CMI : adresse et SIRET à compléter.`);
     if (!kPayeur?.siret) ajoute('bloquant', 'Client', 'SIRET absent : obligatoire pour la facturation électronique (à retrouver dans le répertoire des entreprises).');
-    if (/HABITAT|OPH|OFFICE PUBLIC/i.test(p.nomClient) && prive[0] === 'Privé') ajoute('attention', 'Client', 'Bailleur social noté « Privé » dans la contrathèque : un office public de l\'habitat est une entité publique (factures sur Chorus Pro) — à vérifier.');
+    const typeClient = c.typeClient ?? (prive[0] === 'Public' ? 'Public' : 'Privé');
+    if (c.typeClient && prive[0] && c.typeClient !== prive[0]) ajoute('info', 'Client', `Type de client repris « ${c.typeClient} » (correspondances) au lieu de « ${prive[0]} » (contrathèque) : contrathèque à corriger.`);
+    if (!c.typeClient && /HABITAT|OPH|OFFICE PUBLIC/i.test(p.nomClient) && prive[0] === 'Privé') ajoute('attention', 'Client', 'Bailleur social noté « Privé » dans la contrathèque : un office public de l\'habitat est une entité publique (factures sur Chorus Pro) — à vérifier.');
     const reglement = actives[0]?.reglement ?? '';
     if (!c.conditionsPaiement[reglement]) ajoute('bloquant', 'Client', `Conditions de paiement CMI ${reglement} (« ${actives[0]?.libelleReglement} ») sans correspondance.`);
     const tables: Tables = { clients: [], contrats: [], sites: [], prestations: [] };
     tables.clients.push({
-        externalRef: refClient, name: p.nomClient, clientType: prive[0] === 'Public' ? 'Public' : 'Privé', relation: 'Client', siret: kPayeur?.siret ?? '',
+        externalRef: refClient, name: p.nomClient, clientType: typeClient, relation: 'Client', siret: kPayeur?.siret ?? '',
         address: kPayeur?.adresse || A_COMPLETER('adresse du client'), postalCode: kPayeur?.codePostal || A_COMPLETER('code postal'), city: kPayeur?.ville || A_COMPLETER('ville'),
-        typology: typo || A_COMPLETER('typologie'), company: c.societe, agency: c.agences?.[actives[0]?.agence ?? ''] ?? c.agence, sector: c.secteur,
+        typology: c.typologie || typo || A_COMPLETER('typologie'), company: c.societe, agency: c.agences?.[actives[0]?.agence ?? ''] ?? c.agence, sector: c.secteur,
         representedBy: bases.find(b => b.representePar)?.representePar ?? '', paymentTerm: c.conditionsPaiement[reglement] ?? A_COMPLETER(`conditions de paiement (CMI ${reglement})`),
     });
     if (!bases.some(b => /@/.test(b.mailFacturation))) ajoute('bloquant', 'Contacts', 'Aucun e-mail de contact de facturation (contrathèque : non renseigné) : à obtenir avant d\'envoyer des factures.');

@@ -126,6 +126,7 @@ async function referentiels() {
     for (const [id, code, label, type, vat] of [
         ['demo-p1', 'P1', 'Fourniture de chaleur', 'P1', 'demo-tva55'], ['demo-p1e', 'P1E', 'Fourniture d\'eau chaude sanitaire', 'P1', 'demo-tva10'], ['demo-p2', 'P2', 'Conduite et petit entretien', 'P2', 'demo-tva20'],
         ['demo-p3', 'P3', 'Garantie totale (gros entretien)', 'P3', 'demo-tva20'],
+        ['demo-p3r', 'P3R', 'Garantie totale (renouvellement)', 'P3', 'demo-tva20'],
     ]) await set('activities', id, { code, label, type, vatRateId: vat });
     for (const [id, name] of [['demo-mens', 'Mensuel'], ['demo-trim', 'Trimestriel'], ['demo-ann', 'Annuel']]) await set('schedules', id, { name });
     for (const [id, name] of [['demo-echoir', 'À échoir'], ['demo-echu', 'Terme échu']]) await set('terms', id, { name });

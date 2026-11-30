@@ -59,3 +59,18 @@ test('un contrat par lot, sites et prestations ; début au lendemain du facturé
     assert.match(t, /info\|Documents LOT 1 NORD\|CCAP : https:\/\/drive.google.com\/x/);
     assert.ok(!r.tables.prestations.some(x => x.externalRef === 'CMI-7000' || x.externalRef === 'CMI-4999'), 'autre client et ligne terminée écartés');
 });
+
+test('type de client et typologie des correspondances prioritaires sur la contrathèque', () => {
+    const r = reprendre({
+        payeur: '9', nomClient: 'CLIENT HABITAT', correspondances: { ...corr, typeClient: 'Public', typologie: 'Copropriété' },
+        lignes: [ligne({ raisonSocialePayeur: 'CLIENT HABITAT' })],
+        clients: [{ numero: '9', raisonSociale: 'CLIENT HABITAT', adresse: '1 rue A', codePostal: '13001', ville: 'Marseille', siret: '78285569600020', mail: '', payeur: '', famille: '' }],
+        contratheque: [{ client: 'CLIENT HABITAT', localite: 'LOT 1 NORD', type: 'BASE MARCHE', statut: 'Actif', prive: 'Privé', typologie: 'Bailleur social', representePar: '', debut: '', fin: '', reconduction: 'NON', tacite: 'NON', montantP1: 0, montantP2: 0, montantP3: 0, montantP3R: 0, mailFacturation: '', mailTechnique: '', documents: [] }],
+        factures: [],
+    });
+    const c = r.tables.clients[0];
+    assert.deepEqual([c.clientType, c.typology, r.tables.contrats[0].marketType], ['Public', 'Copropriété', 'Public']);
+    const t = r.constats.map(x => `${x.niveau}|${x.texte}`).join('\n');
+    assert.match(t, /info\|Type de client repris « Public » \(correspondances\) au lieu de « Privé »/);
+    assert.doesNotMatch(t, /Bailleur social noté « Privé »/);
+});

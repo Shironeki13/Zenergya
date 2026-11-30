@@ -35,9 +35,11 @@ Sorties : `1-Clients.xlsx`, `2-Contrats.xlsx`, `3-Sites.xlsx`, `4-Prestations.xl
 « Réf. externe » : `CMI-<n°>`, racine eOTP) et `rapport.md` (à compléter, à vérifier, pour information). Sans
 fichier de correspondances, `correspondances.modele.json` est écrit : société, agence, secteur, responsable de
 facturation, codes des conditions de paiement, de TVA, des termes, périodicités et activités de Zenergya.
+`typeClient` (« Public » / « Privé ») et `typologie`, facultatifs, priment sur la contrathèque.
 
 **Vérifier** avant un import réel : `scripts/reprise-cmi/verifier.ts` importe les fichiers dans un Firestore d'essai
-(émulateur) et calcule les échéances que la facturation proposerait à une date, pour les comparer à CMI.
+(émulateur) et calcule les échéances que la facturation proposerait à une date, pour les comparer à CMI. Avec `--existant`, le
+paramétrage déjà présent est utilisé (par exemple, après `npm run demo:donnees`) au lieu d'un paramétrage minimal.
 
 ## Limites
 
