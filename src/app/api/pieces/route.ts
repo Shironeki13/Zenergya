@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const TAILLE_MAX = 20 * 1024 * 1024;
 const TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-const DOSSIERS = ['base-marche', 'avenants', 'ordres-de-service', 'resiliations', 'reconductions', 'changements-syndic', 'changements-be'];
+const DOSSIERS = ['base-marche', 'annexes', 'avenants', 'ordres-de-service', 'resiliations', 'reconductions', 'changements-syndic', 'changements-be'];
 /** Contrat en cours de création (assistant) : la pièce est déposée avant que le contrat existe. */
 const A_RATTACHER = 'a-rattacher';
 

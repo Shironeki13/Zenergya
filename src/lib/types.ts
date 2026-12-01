@@ -381,6 +381,8 @@ export type Contract = {
     documents?: ContractDocument[]; // Champ pour la GED
     /** Révision des prix par activité : héritée par les prestations de l'activité qui n'ont pas leur propre règle. */
     revisions?: ContractRevision[];
+    /** Contrathèque : documents annexes ajoutés par un administrateur (en plus des pièces du contrat et de ses documents). */
+    annexes?: AnnexeContrat[];
 
     // Identification
     contractNumber?: string; // N° Contrat (CTR-ANNÉE-N° Client-001)
@@ -1174,6 +1176,9 @@ export type Service = {
 }
 
 export type RevisionMode = 'contrat' | 'propre' | 'ferme';
+
+/** Document annexe de la contrathèque (plan, inventaire, rapport, courrier…), ajouté par un administrateur. */
+export type AnnexeContrat = { id: string; nom: string; categorie?: string; url: string; fichier?: string; ajoutePar: string; ajouteLe: string };
 
 /** Révision d'une activité du contrat (règle, indices de base choisis dans les valeurs paramétrées, calendrier). */
 export type ContractRevision = {
