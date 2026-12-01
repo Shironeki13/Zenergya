@@ -75,6 +75,21 @@ export function parseAnchor(text: string | undefined | null): string | null {
 }
 
 /** Configuration de révision d'une prestation ; null si prix ferme (pas de règle). */
+type ReglageRevision = { revisionRuleId?: string; initialIndexValues?: ServiceInitialIndexValue[]; revisionMonths?: number; revisionAnchor?: string; revisionFromStart?: boolean };
+
+/**
+ * Réglage de révision d'une prestation : le sien si elle a une règle, sinon celui de son activité sur le contrat
+ * (`source` dit d'où il vient). Aucun : prix ferme.
+ */
+export function reglageRevision(
+    service: ReglageRevision & { activityId?: string },
+    revisionsContrat: (ReglageRevision & { activityId: string })[] | undefined,
+): (ReglageRevision & { source: 'prestation' | 'contrat' }) | null {
+    if (service.revisionRuleId) return { ...service, source: 'prestation' };
+    const r = (revisionsContrat ?? []).find(x => x.activityId === service.activityId && x.revisionRuleId);
+    return r ? { ...r, source: 'contrat' } : null;
+}
+
 export function revisionConfig(
     service: { revisionRuleId?: string; initialIndexValues?: ServiceInitialIndexValue[]; revisionMonths?: number; revisionAnchor?: string; revisionFromStart?: boolean },
     contractStart: string, rules: RevisionRule[],

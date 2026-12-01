@@ -379,6 +379,8 @@ export type Contract = {
     marketId?: string;
     terminationDate?: string; // ISO String for cancellation date
     documents?: ContractDocument[]; // Champ pour la GED
+    /** Révision des prix par activité : héritée par les prestations de l'activité qui n'ont pas leur propre règle. */
+    revisions?: ContractRevision[];
 
     // Identification
     contractNumber?: string; // N° Contrat (CTR-ANNÉE-N° Client-001)
@@ -1157,6 +1159,16 @@ export type Service = {
     paymentTermDays?: number;        // Délai de règlement en jours (30, 45, 60, 90)
     conversionCoefficient?: number;  // Coefficient de conversion (ex: m³→MWh)
 }
+
+/** Révision d'une activité du contrat (règle, indices de base choisis dans les valeurs paramétrées, calendrier). */
+export type ContractRevision = {
+    activityId: string;
+    revisionRuleId: string;
+    initialIndexValues: ServiceInitialIndexValue[];
+    revisionMonths?: number;
+    revisionAnchor?: string; // MM-JJ
+    revisionFromStart?: boolean;
+};
 
 export type ServiceInitialIndexValue = {
     indexId: string;

@@ -18,7 +18,7 @@ import type { Energie } from '@/lib/p1/parametrage';
 import type {
     User,
     Activity, Agency, ChorusFramework, Client, Company, Contact, Contract, ContractChorusSettings, Market, Meter, MeterReading,
-    Index, MeterType, PaymentTerm, RevisionRule, Schedule, Sector, Service, ServiceInitialIndexValue, Site, Term, Typology, VatRate,
+    ContractRevision, Index, IndexValue, MeterType, PaymentTerm, RevisionRule, Schedule, Sector, Service, ServiceInitialIndexValue, Site, Term, Typology, VatRate,
 } from '@/lib/types';
 
 /**
@@ -83,7 +83,7 @@ type Context = {
     companies: Doc<Company>[]; agencies: Doc<Agency>[]; sectors: Doc<Sector>[]; typologies: Doc<Typology>[];
     meterTypes: Doc<MeterType>[]; activities: Doc<Activity>[]; markets: Doc<Market>[]; schedules: Doc<Schedule>[];
     terms: Doc<Term>[]; vatRates: Doc<VatRate>[]; services: Doc<Service>[]; paymentTerms: Doc<PaymentTerm>[];
-    revisionRules: Doc<RevisionRule>[]; indices: Doc<Index>[];
+    revisionRules: Doc<RevisionRule>[]; indices: Doc<Index>[]; indexValues: Doc<IndexValue>[];
     clients: Doc<Client>[]; contracts: Doc<Contract>[]; sites: Doc<Site>[]; contacts: Doc<Contact>[]; meters: Doc<Meter>[];
     /** Utilisateurs (responsable facturation des contrats). */
     users: Doc<User>[];
@@ -120,7 +120,7 @@ export const readingMillis = dateMillis;
 async function loadContext(entity: ImportEntityKey): Promise<Context> {
     const need = (e: ImportEntityKey[]) => e.includes(entity);
     const empty = Promise.resolve([]);
-    const [companies, agencies, sectors, typologies, meterTypes, activities, markets, schedules, terms, vatRates, services, paymentTerms, revisionRules, indices, clients, contracts, sites, contacts, meters, invoices, users] = await Promise.all([
+    const [companies, agencies, sectors, typologies, meterTypes, activities, markets, schedules, terms, vatRates, services, paymentTerms, revisionRules, indices, indexValues, clients, contracts, sites, contacts, meters, invoices, users] = await Promise.all([
         need(['clients', 'contracts']) ? all<Company>('companies') : empty,
         need(['clients']) ? all<Agency>('agencies') : empty,
         need(['clients']) ? all<Sector>('sectors') : empty,
@@ -133,8 +133,9 @@ async function loadContext(entity: ImportEntityKey): Promise<Context> {
         need(['services']) ? all<VatRate>('vatRates') : empty,
         need(['services']) ? all<Service>('services') : empty,
         need(['clients', 'contracts']) ? all<PaymentTerm>('paymentTerms') : empty,
-        need(['services']) ? all<RevisionRule>('revisionRules') : empty,
-        need(['services']) ? all<Index>('indices') : empty,
+        need(['services', 'contracts']) ? all<RevisionRule>('revisionRules') : empty,
+        need(['services', 'contracts']) ? all<Index>('indices') : empty,
+        need(['services', 'contracts']) ? all<IndexValue>('indexValues') : empty,
         need(['clients', 'contracts', 'sites', 'contacts']) ? all<Client>('clients') : empty,
         need(['contracts', 'sites', 'services', 'readings', 'p1', 'p1formules']) ? all<Contract>('contracts') : empty,
         need(['sites', 'services', 'meters', 'readings', 'p1', 'p1formules', 'p1reel']) ? all<Site>('sites') : empty,
@@ -144,7 +145,7 @@ async function loadContext(entity: ImportEntityKey): Promise<Context> {
         need(['contracts']) ? all<User>('users') : empty,
     ]);
     return {
-        companies, agencies, sectors, typologies, meterTypes, activities, markets, schedules, terms, vatRates, services, paymentTerms, revisionRules, indices, clients, contracts, sites, contacts, meters, users: users as Doc<User>[],
+        companies, agencies, sectors, typologies, meterTypes, activities, markets, schedules, terms, vatRates, services, paymentTerms, revisionRules, indices, indexValues, clients, contracts, sites, contacts, meters, users: users as Doc<User>[],
         invoicedContracts: new Set(invoices as string[]), readings: new Map(), lockedReadings: new Map(), lastBilledReading: new Map(),
         indexCodes: entity === 'p1formules' ? (await loadSeries()).codes : [],
         p1Reel: new Map(), p1Regularises: new Set(),
@@ -421,6 +422,15 @@ function planContract(ctx: Context, row: ParsedRow, seen: Map<string, number>): 
     }
     if (v.einvoicingAddress && !/^\d{9}(_[A-Za-z0-9.-]+){0,2}$/.test(String(v.einvoicingAddress))) {
         item.messages.push('Adresse de facturation électronique : SIREN, SIREN_SIRET ou SIREN_SIRET_CODE.');
+    }
+    // Révision par activité (héritée par les prestations sans règle propre) : remplace celle du contrat.
+    if (v.revisions) {
+        const r = parseRevisionsContrat(String(v.revisions), ctx);
+        item.messages.push(...r.errors); item.warnings.push(...r.warnings);
+        const activites = (data.activityIds as string[] | undefined) ?? existing?.activityIds ?? [];
+        const horsContrat = r.revisions.filter(x => activites.length && !activites.includes(x.activityId)).map(x => ctx.activities.find(a => a.id === x.activityId)?.code);
+        if (horsContrat.length) item.warnings.push(`Révision d'activité(s) absente(s) du contrat : ${horsContrat.join(', ')}.`);
+        data.revisions = r.revisions;
     }
     // Documents (contrathèque) : « Nature : lien ; … », ajoutés à ceux du contrat (sans doublon de lien).
     if (v.documents) {
@@ -738,22 +748,62 @@ function planReading(ctx: Context, row: ParsedRow, seen: Map<string, number>, pe
     return item;
 }
 
-/** Indices de base « CODE=valeur@AAAA-MM; … » lus ; erreurs explicites. */
-export function parseBaseIndices(text: string, indices: { id: string; code: string }[]): { values: ServiceInitialIndexValue[]; errors: string[] } {
+/**
+ * Indices de base « CODE@AAAA-MM; … » : la valeur est celle de l'indice paramétré pour ce mois (erreur s'il n'y en a pas).
+ * « CODE=valeur@AAAA-MM » reste accepté (valeur saisie), avec un avertissement si elle diffère de celle paramétrée.
+ */
+export function parseBaseIndices(text: string, indices: { id: string; code: string }[], indexValues: { id: string; indexId: string; period: string; value: number }[] = []): { values: ServiceInitialIndexValue[]; errors: string[]; warnings: string[] } {
     const values: ServiceInitialIndexValue[] = [];
-    const errors: string[] = [];
+    const errors: string[] = [], warnings: string[] = [];
     for (const part of text.split(';').map(p => p.trim()).filter(Boolean)) {
-        const m = /^([^=]+)=\s*([\d\s.,]+)\s*@\s*(\d{4})-(\d{2})$/.exec(part);
+        const m = /^([^=@]+?)\s*(?:=\s*([\d\s.,]+))?\s*@\s*(\d{4})-(\d{2})$/.exec(part);
         const index = m ? indices.find(i => norm(i.code) === norm(m[1])) : undefined;
-        const value = m ? Number(m[2].replace(/\s/g, '').replace(',', '.')) : NaN;
-        if (!m) errors.push(`Indice de base « ${part} » : CODE=valeur@AAAA-MM attendu.`);
-        else if (!index) errors.push(`Indice « ${m[1].trim()} » inconnu.`);
-        else if (!(value > 0)) errors.push(`Indice ${index.code} : valeur de base positive attendue.`);
-        else if (Number(m[4]) < 1 || Number(m[4]) > 12) errors.push(`Indice ${index.code} : mois ${m[3]}-${m[4]} invalide.`);
-        else if (values.some(v => v.indexId === index.id)) errors.push(`Indice ${index.code} en double.`);
-        else values.push({ indexId: index.id, value, period: `${m[3]}-${m[4]}` });
+        if (!m) { errors.push(`Indice de base « ${part} » : CODE@AAAA-MM attendu (ex. ICHT-TS@2022-10).`); continue; }
+        if (!index) { errors.push(`Indice « ${m[1].trim()} » inconnu.`); continue; }
+        if (Number(m[4]) < 1 || Number(m[4]) > 12) { errors.push(`Indice ${index.code} : mois ${m[3]}-${m[4]} invalide.`); continue; }
+        if (values.some(v => v.indexId === index.id)) { errors.push(`Indice ${index.code} en double.`); continue; }
+        const period = `${m[3]}-${m[4]}`;
+        const connu = indexValues.find(v => v.indexId === index.id && v.period === period);
+        const saisie = m[2] !== undefined ? Number(m[2].replace(/\s/g, '').replace(',', '.')) : undefined;
+        if (saisie === undefined) {
+            if (!connu) { errors.push(`Indice ${index.code} : aucune valeur paramétrée pour ${period} (Paramétrage › Indices).`); continue; }
+            values.push({ indexId: index.id, valueId: connu.id, value: connu.value, period });
+        } else if (!(saisie > 0)) errors.push(`Indice ${index.code} : valeur de base positive attendue.`);
+        else {
+            if (connu && Math.abs(connu.value - saisie) > 1e-9) warnings.push(`Indice ${index.code} ${period} : valeur saisie ${saisie}, paramétrée ${connu.value} (valeur saisie retenue).`);
+            values.push({ indexId: index.id, ...(connu && connu.value === saisie && { valueId: connu.id }), value: saisie, period });
+        }
     }
-    return { values, errors };
+    return { values, errors, warnings };
+}
+
+/**
+ * Révisions du contrat par activité : « ACTIVITÉ = RÈGLE, CODE@AAAA-MM[ + CODE@AAAA-MM], JJ/MM[, mois][, dès le début] | … ».
+ * Ex. « P2 = P2-ICHT, ICHT-TS@2022-10, 01/01 | P3 = P3-BT40, BT40_2010@2023-01, 01/01 ».
+ */
+export function parseRevisionsContrat(text: string, ctx: Pick<Context, 'activities' | 'revisionRules' | 'indices' | 'indexValues'>): { revisions: ContractRevision[]; errors: string[]; warnings: string[] } {
+    const revisions: ContractRevision[] = [];
+    const errors: string[] = [], warnings: string[] = [];
+    for (const bloc of text.split('|').map(b => b.trim()).filter(Boolean)) {
+        const m = /^([^=]+)=(.+)$/.exec(bloc);
+        if (!m) { errors.push(`Révision « ${bloc.slice(0, 60)} » : ACTIVITÉ = RÈGLE, CODE@AAAA-MM, JJ/MM attendu.`); continue; }
+        const activity = ctx.activities.find(a => norm(a.code) === norm(m[1]) || norm(a.label) === norm(m[1]));
+        const [regle, bases = '', anniversaire = '', mois = '', depuis = ''] = m[2].split(',').map(x => x.trim());
+        const rule = ctx.revisionRules.find(r => norm(r.code) === norm(regle) || norm(r.name) === norm(regle));
+        if (!activity) { errors.push(`Révision : activité « ${m[1].trim()} » inconnue.`); continue; }
+        if (!rule) { errors.push(`Révision ${activity.code} : règle « ${regle} » inconnue.`); continue; }
+        const parsed = parseBaseIndices(bases.replace(/\s*\+\s*/g, ';'), ctx.indices, ctx.indexValues);
+        errors.push(...parsed.errors.map(e => `Révision ${activity.code} : ${e}`)); warnings.push(...parsed.warnings.map(w => `Révision ${activity.code} : ${w}`));
+        const manquants = rule.type === 'FIXE' ? [] : rule.indices.filter(ri => !parsed.values.some(v => v.indexId === ri.indexId)).map(ri => ctx.indices.find(i => i.id === ri.indexId)?.code ?? ri.indexId);
+        if (manquants.length) errors.push(`Révision ${activity.code} : indices de base manquants pour la règle ${rule.code} (${manquants.join(', ')}).`);
+        const anchor = anniversaire ? parseAnchor(anniversaire) : undefined;
+        if (anniversaire && !anchor) errors.push(`Révision ${activity.code} : date anniversaire « ${anniversaire} » invalide (JJ/MM).`);
+        const n = mois ? Number(mois) : 12;
+        if (![1, 3, 6, 12].includes(n)) errors.push(`Révision ${activity.code} : révision tous les 1, 3, 6 ou 12 mois.`);
+        if (revisions.some(r => r.activityId === activity.id)) { errors.push(`Révision ${activity.code} en double.`); continue; }
+        revisions.push({ activityId: activity.id, revisionRuleId: rule.id, initialIndexValues: parsed.values, revisionMonths: n, ...(anchor && { revisionAnchor: anchor }), ...(/d[eè]s le d[eé]but|oui/i.test(depuis) && { revisionFromStart: true }) });
+    }
+    return { revisions, errors, warnings };
 }
 
 /** Révision de la prestation : règle, indices de base (un par indice de la règle), calendrier. */
@@ -766,8 +816,9 @@ function planRevision(ctx: Context, v: Record<string, CellValue>, data: Record<s
     }
     let base = existing?.initialIndexValues ?? [];
     if (v.baseIndices) {
-        const parsed = parseBaseIndices(String(v.baseIndices), ctx.indices);
+        const parsed = parseBaseIndices(String(v.baseIndices), ctx.indices, ctx.indexValues);
         item.messages.push(...parsed.errors);
+        item.warnings.push(...parsed.warnings);
         base = parsed.values;
         data.initialIndexValues = parsed.values;
     }

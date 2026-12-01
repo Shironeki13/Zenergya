@@ -1,7 +1,7 @@
 import 'server-only';
 import { adminDb } from '@/lib/firebase-admin';
 import { billedUntil, billingItems, echeancesOf, lineItemKeys } from '@/lib/billing/contract-billing';
-import type { InvoiceLineItem } from '@/lib/types';
+import type { ContractRevision, InvoiceLineItem } from '@/lib/types';
 import { derniersCoefficients } from '@/lib/billing/previsionnel';
 import { STATUTS_ENGAGES, type Commande } from '@/lib/commandes';
 import type { SaisieHeures } from '@/lib/heures';
@@ -104,7 +104,7 @@ export async function contexteBudgets(): Promise<ContexteBudgets> {
 }
 
 /** Entrée allégée de l'échéancier d'un contrat : sites et prestations, référentiels partagés. */
-async function entreeEcheancier(contract: { id: string; siteIds?: string[]; activityIds?: string[]; invoicingType?: unknown; startDate?: unknown; endDate?: unknown; billingSchedule?: string }, refs: ContexteBudgets['refs']): Promise<BillingInput> {
+async function entreeEcheancier(contract: { id: string; siteIds?: string[]; activityIds?: string[]; invoicingType?: unknown; startDate?: unknown; endDate?: unknown; billingSchedule?: string; revisions?: ContractRevision[] }, refs: ContexteBudgets['refs']): Promise<BillingInput> {
     const siteIds = contract.siteIds ?? [];
     const [sites, services] = await Promise.all([
         Promise.all(Array.from({ length: Math.ceil(siteIds.length / 300) }, (_, i) => adminDb.getAll(...siteIds.slice(i * 300, i * 300 + 300).map(id => adminDb.collection('sites').doc(id)))))
@@ -112,7 +112,7 @@ async function entreeEcheancier(contract: { id: string; siteIds?: string[]; acti
         adminDb.collection('services').where('contractId', '==', contract.id).get().then(s => docs<BillingService>(s)),
     ]);
     return {
-        contract: { id: contract.id, siteIds, activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType as never, startDate: contract.startDate, endDate: contract.endDate, billingSchedule: contract.billingSchedule },
+        contract: { id: contract.id, siteIds, activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType as never, startDate: contract.startDate, endDate: contract.endDate, billingSchedule: contract.billingSchedule, ...(contract.revisions?.length && { revisions: contract.revisions }) },
         sites, services, ...refs,
     } as BillingInput;
 }

@@ -5,9 +5,9 @@ import { toDay } from '@/lib/services/site-amounts';
 import { type HorsSaison, type RepartitionCompteur,
     factureAuCompteur, texteCompteur, type CompteurFacture, type IndexPris, type MethodeProrata, type PrixDuMois, type SourceCoefGestion, type UsageCompteur,
 } from './p1-compteur';
-import type { Index, IndexValue, InvoiceLineItem, RevisionRule, ServiceInitialIndexValue, VatBreakdown } from '@/lib/types';
+import type { ContractRevision, Index, IndexValue, InvoiceLineItem, RevisionRule, ServiceInitialIndexValue, VatBreakdown } from '@/lib/types';
 import {
-    revisionAt, revisionConfig, revisionDatesWithin, revisionInForce, revisionText, type RevisionConfig, type RevisionSnapshot,
+    reglageRevision, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce, revisionText, type RevisionConfig, type RevisionSnapshot,
 } from '@/lib/billing/revision';
 
 /**
@@ -79,6 +79,8 @@ export const TERME_LABEL: Record<Terme, string> = { echoir: 'à échoir', echu: 
 export type BillingContract = {
     id: string; siteIds: string[]; activityIds: string[]; invoicingType?: 'multi-site' | 'global';
     startDate: unknown; endDate: unknown; billingSchedule?: string;
+    /** Révision par activité, héritée par les prestations sans règle propre. */
+    revisions?: ContractRevision[];
 };
 export type BillingSite = {
     id: string; name: string; contractId?: string; amounts?: { activityId: string; amount: number }[]; amountsSource?: string;
@@ -310,7 +312,7 @@ export function billingItems(input: BillingInput): { items: BillingItem[]; error
                 }
                 // Un acompte P1 (ou un relevé au prix P1) est déjà au prix révisé P1 : pas de révision de la prestation par-dessus.
                 const prixP1 = acompte || auDju || (releve && (s.p1PrixSource ?? 'p1') === 'p1');
-                const revision = prixP1 ? null : revisionConfig(s, contractStart, input.revisionRules ?? []);
+                const revision = prixP1 ? null : revisionConfig(reglageRevision(s, contract.revisions) ?? {}, contractStart, input.revisionRules ?? []);
                 if (revision && 'error' in revision) { errors.push(`${where} : ${revision.error}.`); continue; }
                 // Ventilation de TVA : forfaits seulement (le P1 calculé a ses propres règles de TVA).
                 const ventilation = (s.vatSplit ?? []).filter(p => p && p.vatRateId);

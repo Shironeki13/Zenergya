@@ -43,7 +43,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { calculateIndexValue } from '@/lib/calculations';
-import { parseAnchor, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce } from '@/lib/billing/revision';
+import { parseAnchor, reglageRevision, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce } from '@/lib/billing/revision';
 import { InterestManager } from '@/components/interest-manager';
 import { HORS_SAISON, METHODES_PRORATA, REPARTITIONS_COMPTEUR, type HorsSaison, type MethodeProrata, type RepartitionCompteur, type SourceCoefGestion } from '@/lib/billing/p1-compteur';
 import { SettlementManager } from '@/components/settlement-manager';
@@ -620,7 +620,9 @@ export default function SiteDetailsPage() {
     };
 
     const activeService = siteServices.find(s => s.id === selectedServiceId);
-    const activeRevisionRule = activeService ? revisionRules.find(r => r.id === activeService.revisionRuleId) : null;
+    // Révision effective : celle de la prestation, sinon celle de son activité sur le contrat (héritée).
+    const reglageActif = activeService ? reglageRevision(activeService, contract?.revisions) : null;
+    const activeRevisionRule = reglageActif ? revisionRules.find(r => r.id === reglageActif.revisionRuleId) : null;
     const activeMeter = activeService && activeService.meterId ? meters.find(m => m.id === activeService.meterId) : null;
     const activeActivity = activeService ? activities.find(a => a.id === activeService.activityId) : null;
 
@@ -659,7 +661,7 @@ export default function SiteDetailsPage() {
     const revisionToday = (() => {
         const contractStart = toDay(contract?.startDate);
         if (!activeService || !activeRevisionRule || !contractStart) return null;
-        const config = revisionConfig(activeService, contractStart, revisionRules);
+        const config = revisionConfig(reglageActif ?? {}, contractStart, revisionRules);
         if (!config) return null;
         if ('error' in config) return { error: config.error };
         const date = revisionInForce(config, toDay(new Date())!);
@@ -953,7 +955,7 @@ export default function SiteDetailsPage() {
                                                         )}
                                                         {activeRevisionRule.indices.map((idx, i) => {
                                                             const foundIndex = indices.find(ind => ind.id === idx.indexId);
-                                                            const i0Entry = activeService.initialIndexValues?.find(iv => iv.indexId === idx.indexId);
+                                                            const i0Entry = reglageActif?.initialIndexValues?.find(iv => iv.indexId === idx.indexId);
                                                             const latestValue = [...expandedIndexValues]
                                                                 .filter(iv => iv.indexId === idx.indexId)
                                                                 .sort((a, b) => b.period.localeCompare(a.period))[0];
@@ -1769,6 +1771,16 @@ export default function SiteDetailsPage() {
                                             .map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
+                                {(() => {
+                                    // Sans règle propre : révision de l'activité sur le contrat, héritée.
+                                    const h = !revisionRuleId ? contract?.revisions?.find(x => x.activityId === selectedActivityId) : undefined;
+                                    const rg = h ? revisionRules.find(r => r.id === h.revisionRuleId) : undefined;
+                                    return h ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            Héritée du contrat : {rg?.code ?? '—'} ({h.initialIndexValues.map(b => `${indices.find(i => i.id === b.indexId)?.code ?? b.indexId} ${b.period} = ${b.value}`).join(' ; ')}). Choisir une règle ici la remplace pour cette prestation.
+                                        </p>
+                                    ) : null;
+                                })()}
                             </div>
                         </div>
 
@@ -1880,7 +1892,7 @@ export default function SiteDetailsPage() {
                                             </div>
                                             <div className="flex-1">
                                                 {relevantValues.length > 0 ? (
-                                                    <Select value={si.valueId} onValueChange={(val) => handleServiceIndexValueChange(si.indexId, val)}>
+                                                    <Select value={si.valueId || relevantValues.find(v => v.period === si.period && v.value === si.value)?.id || ''} onValueChange={(val) => handleServiceIndexValueChange(si.indexId, val)}>
                                                         <SelectTrigger className="h-8">
                                                             <SelectValue placeholder="Sélectionner une valeur" />
                                                         </SelectTrigger>

@@ -75,17 +75,18 @@ test('type de client et typologie des correspondances prioritaires sur la contra
     assert.doesNotMatch(t, /Bailleur social noté « Privé »/);
 });
 
-test('révision par activité : règle, indices de base et anniversaire sur les prestations ; constat adapté', () => {
+test('révision par activité : posée sur le contrat (I0 par code et mois), héritée par les prestations ; constat adapté', () => {
     const r = reprendre({
-        payeur: '9', nomClient: 'CLIENT X', correspondances: { ...corr, revisions: { P2: { regle: 'REV-MO', indicesBase: 'ICHT-IME=137,86@2025-09', anniversaire: '01/10' } } },
-        lignes: [ligne({}), ligne({ numeroClient: '199', raisonSociale: 'LOT 1', contrat: '4482', activite: 'P3', montantAnnuel: 2000, montantBase: 2000 })],
+        payeur: '9', nomClient: 'CLIENT X', correspondances: { ...corr, revisions: { P2: { regle: 'P2-ICHT', indicesBase: 'ICHT-TS@2022-10', anniversaire: '01/01', depuisBase: true } } },
+        lignes: [ligne({}), ligne({ numeroClient: '199', raisonSociale: 'LOT 1', contrat: '4482', activite: 'P3', montantAnnuel: 2000, montantBase: 1900 })],
         clients: [{ numero: '9', raisonSociale: 'CLIENT X', adresse: '1 rue A', codePostal: '13001', ville: 'Marseille', siret: '78285569600020', mail: '', payeur: '', famille: '' }],
         contratheque: [], factures: [],
     });
+    assert.equal(r.tables.contrats[0].revisions, 'P2 = P2-ICHT, ICHT-TS@2022-10, 01/01, 12');
     const p = Object.fromEntries(r.tables.prestations.map(x => [x.activity, x]));
-    assert.deepEqual([p.P2.revisionRule, p.P2.baseIndices, p.P2.revisionMonths, p.P2.revisionAnchor], ['REV-MO', 'ICHT-IME=137,86@2025-09', '12', '01/10']);
-    assert.equal(p.P3.revisionRule, undefined);
+    assert.equal(p.P2.revisionRule, undefined);
+    assert.equal(p.P3.price, '2000');
     const t = r.constats.map(x => `${x.niveau}|${x.objet}|${x.texte}`).join('\n');
-    assert.match(t, /info\|Révision des prix\|P2 : règle REV-MO/);
+    assert.match(t, /info\|Révision des prix\|P2 : règle P2-ICHT/);
     assert.match(t, /attention\|Révision des prix\|P3 : CMI ne contient ni formule/);
 });

@@ -73,6 +73,7 @@ export async function loadBillingInput(contract: Contract): Promise<BillingInput
         contract: {
             id: contract.id, siteIds, activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType,
             startDate: contract.startDate, endDate: contract.endDate, billingSchedule: contract.billingSchedule,
+            ...(contract.revisions?.length && { revisions: contract.revisions }),
         },
         sites, services, activities: activities as Activity[], vatRates, schedules, terms, revisionRules, indices, indexValues, ...(p1 && { p1 }), ...(releves && { releves }), ...(p1Dju && { p1Dju }), ...(facturesEnergie && { facturesEnergie }),
     };

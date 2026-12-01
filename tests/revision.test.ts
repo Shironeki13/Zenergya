@@ -119,3 +119,21 @@ test('arrondi au supérieur (« au millième supérieur ») : cas 13 HABITAT, P3
     const v3: IndexValue[] = [{ id: 'b', indexId: 'bt40', period: '2026-01', value: 124.6 }];
     assert.equal((revisionAt(cfg({ ...r13, rounding: 'up' }), '2026-01-01', bt40, v3) as { coefficient: number }).coefficient, 1);
 });
+
+test('révision du contrat par activité : héritée par les prestations sans règle ; la règle de la prestation prime', () => {
+    const { revisionRuleId: _r, initialIndexValues: _i, revisionAnchor: _a, ...sansRegle } = input.services[0];
+    const herite: BillingInput = {
+        ...input, services: [sansRegle],
+        contract: { ...input.contract, revisions: [{ activityId: 'p2', revisionRuleId: 'r', initialIndexValues: base, revisionAnchor: '01-01' }] },
+    };
+    const due = dueInvoiceLines(herite, [], '2026-01-01');
+    assert.deepEqual(due.errors, []);
+    assert.deepEqual(due.lines.map(l => [l.periodStartDate, l.total, l.revision?.coefficient ?? null]), [['2025-07-01', 1000, null], ['2025-10-01', 1000, null], ['2026-01-01', 1085, 1.085]]);
+    // Autre activité : rien d'hérité (prix ferme).
+    const autre: BillingInput = { ...herite, contract: { ...herite.contract, revisions: [{ activityId: 'p3', revisionRuleId: 'r', initialIndexValues: base }] } };
+    assert.equal(dueInvoiceLines(autre, [], '2026-01-01').lines[2].total, 1000);
+    // La prestation a sa règle (FIXE) : elle prime sur celle du contrat.
+    const fixe: RevisionRule = { id: 'fixe', code: 'FERME', name: 'Prix ferme', type: 'FIXE', nbMonths: 1, indices: [] };
+    const propre: BillingInput = { ...herite, revisionRules: [rule, fixe], services: [{ ...sansRegle, revisionRuleId: 'fixe' }] };
+    assert.equal(dueInvoiceLines(propre, [], '2026-01-01').lines[2].total, 1000);
+});

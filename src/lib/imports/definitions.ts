@@ -213,6 +213,11 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             { key: 'einvoicingAddress', label: 'Adresse de facturation électronique', type: 'text', help: 'Propre au contrat (prioritaire sur celle du client).' },
             { key: 'paymentTerm', label: 'Conditions de paiement', type: 'text', refList: 'paymentTerms', example: '', aliases: ['reglement'], help: 'Propres au contrat, prioritaires sur celles du client (code, onglet Listes).' },
             {
+                key: 'revisions', label: 'Révisions', type: 'text', example: 'P2 = P2-ICHT, ICHT-TS@2022-10, 01/01 | P3 = P3-BT40, BT40_2010@2023-01, 01/01', aliases: ['revision des prix'],
+                help: 'Révision par activité, héritée par les prestations sans règle propre : « ACTIVITÉ = RÈGLE, CODE@AAAA-MM, JJ/MM[, mois][, dès le début] », séparées par « | ». '
+                    + 'La valeur de base est celle de l\'indice paramétré pour ce mois (plusieurs indices : CODE@AAAA-MM + CODE@AAAA-MM). Renseignées : remplacent celles du contrat.',
+            },
+            {
                 key: 'documents', label: 'Documents', type: 'text', example: 'CCAP : https://drive.google.com/… ; AE : https://…', aliases: ['pieces', 'documents contractuels'],
                 help: 'Pièces du contrat (contrathèque) : « Nature : lien », séparées par « ; ». Ajoutées aux documents du contrat (un lien déjà présent n\'est pas repris).',
             },
@@ -286,7 +291,8 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             { key: 'revisionRule', label: 'Règle de révision', type: 'text', refList: 'revisionRules', example: '', help: 'Code de la règle (onglet Listes). Vide : prix ferme.' },
             {
                 key: 'baseIndices', label: 'Indices de base', type: 'text', example: '', aliases: ['i0'],
-                help: 'Valeurs de base (I0) : CODE=valeur@AAAA-MM, séparés par « ; » (ex. ICHT-E=121,4@2024-01; FSD2=135,2@2024-01). Un par indice de la règle.',
+                help: 'Indices de base (I0) : CODE@AAAA-MM, séparés par « ; » (ex. ICHT-TS@2022-10; BT40_2010@2023-01) : valeur lue dans les indices paramétrés. '
+                    + 'Un par indice de la règle. CODE=valeur@AAAA-MM reste accepté. Vide avec une révision sur le contrat : celle de l\'activité est héritée.',
             },
             { key: 'revisionMonths', label: 'Révision tous les (mois)', type: 'number', example: '12', help: '12, 6, 3 ou 1 (vide : 12).' },
             { key: 'revisionAnchor', label: 'Date anniversaire de révision', type: 'text', example: '01/01', help: 'JJ/MM (vide : jour du début du contrat).' },

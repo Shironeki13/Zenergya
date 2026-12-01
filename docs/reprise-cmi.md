@@ -36,11 +36,12 @@ Sorties : `1-Clients.xlsx`, `2-Contrats.xlsx`, `3-Sites.xlsx`, `4-Prestations.xl
 fichier de correspondances, `correspondances.modele.json` est écrit : société, agence, secteur, responsable de
 facturation, codes des conditions de paiement, de TVA, des termes, périodicités et activités de Zenergya.
 `typeClient` (« Public » / « Privé ») et `typologie`, facultatifs, priment sur la contrathèque.
-`revisions` (facultatif), par activité CMI : `{ "regle": "REV-MO", "indicesBase": "ICHT-IME=137,86@2025-09", "mois": 12,
-"anniversaire": "01/10" }`. Le prix repris (déjà révisé par CMI) devient le prix de base, aux indices de base de la
-dernière révision ; Zenergya révise ensuite à chaque date anniversaire.
-Avec `"depuisBase": true`, c'est le montant de base CMI qui est repris, aux I0 du marché (acte d'engagement) : Zenergya
-recalcule toutes les révisions depuis l'origine (`indicesBaseParLot` : I0 propres à un lot, par n° de lot). Les pièces de
+`revisions` (facultatif), par activité CMI : `{ "regle": "P2-ICHT", "indicesBase": "ICHT-TS@2022-10", "mois": 12,
+"anniversaire": "01/01", "depuisBase": true }`. La révision est posée sur chaque contrat (lot), colonne « Révisions », et
+héritée par ses prestations ; l'indice de base est désigné par son code et son mois, la valeur est lue dans les indices
+paramétrés de Zenergya. `indicesBaseParLot` : I0 propres à un lot (n° de lot → « CODE@AAAA-MM »). Avec `depuisBase`, le
+montant de base CMI est repris et Zenergya recalcule les révisions depuis l'origine ; sinon, le prix actuel (déjà révisé)
+sert de prix de base, aux indices de la dernière révision. Les pièces de
 la base marché de la contrathèque (liens Drive) sont reprises dans la colonne « Documents » de chaque contrat (lot).
 
 **Vérifier** avant un import réel : `scripts/reprise-cmi/verifier.ts` importe les fichiers dans un Firestore d'essai

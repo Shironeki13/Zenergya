@@ -79,6 +79,7 @@ import type { Activity, Contract, Invoice, Site, RevisionInfo, Amendment, Termin
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useData } from "@/context/data-context";
 import { ResponsableFacturation } from "@/components/pilotage/responsable-facturation";
+import { RevisionContrat } from '@/components/contracts/revision-contrat';
 import { P1ContratPanel } from "@/components/p1/p1-parametrage-panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
@@ -566,6 +567,9 @@ export default function ContractDetailPage() {
                   <LigneInfo libelle="Conditions de paiement">{conditionsPaiement}</LigneInfo>
                   <div className="pt-1"><ResponsableFacturation contractId={contract.id} value={contract.billingManagerId} /></div>
                 </BlocInfos>
+
+                <RevisionContrat contract={contract} activities={activities.filter(a => contract.activityIds?.includes(a.id))}
+                  onChange={revisions => setContract(k => (k ? { ...k, revisions } : k))} />
 
                 <BlocInfos titre="Montants de base du marché (HT par an)" icone={<Euro className="h-4 w-4" />}>
                   {basesMarche.length === 0 ? <p className="text-muted-foreground">Aucun montant de base renseigné.</p> : (

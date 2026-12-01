@@ -46,7 +46,8 @@ test('import : règle, indices de base et anniversaire ; contrôles', async () =
     assert.deepEqual([report.created, report.errors.length], [1, 0], JSON.stringify(report.errors));
     const svc = (await adminDb.collection('services').where('siteId', '==', 'rv-s').get()).docs[0].data();
     assert.deepEqual([svc.revisionRuleId, svc.revisionAnchor, svc.initialIndexValues], ['rv-r', '01-01', [
-        { indexId: 'rv-i1', value: 100, period: '2025-01' }, { indexId: 'rv-i2', value: 200, period: '2025-01' },
+        // Valeur saisie identique à celle paramétrée : rattachée à la valeur de l'indice.
+        { indexId: 'rv-i1', valueId: 'rv-i1-2025-01', value: 100, period: '2025-01' }, { indexId: 'rv-i2', valueId: 'rv-i2-2025-01', value: 200, period: '2025-01' },
     ]]);
     const plan = await planImport('services', [HEADER,
         ['SIT-05501', 'P2R', '2027-01-01', '1', '', 'P2-REV', 'ICHTR=100@2025-01', ''],
@@ -56,7 +57,7 @@ test('import : règle, indices de base et anniversaire ; contrôles', async () =
     const msgs = plan.items.map(i => i.messages.join(' '));
     assert.match(msgs[0], /Indices de base manquants pour la règle P2-REV : FSD2R/);
     assert.match(msgs[1], /Règle de révision « INCONNUE » inconnue/);
-    assert.match(msgs[2], /CODE=valeur@AAAA-MM attendu.*Date anniversaire de révision « 31\/02 » invalide/);
+    assert.match(msgs[2], /CODE@AAAA-MM attendu.*Date anniversaire de révision « 31\/02 » invalide/);
 });
 
 test('facture : prix de base puis révision au 01/01 imprimée ; coefficient figé malgré une correction d\'indice', async () => {
@@ -85,4 +86,40 @@ test('API : la prestation se relit avec sa révision et se renvoie sans effet', 
     assert.deepEqual([page.data[0].revisionRule, page.data[0].baseIndices, page.data[0].revisionAnchor], ['P2-REV', 'ICHTR=100@2025-01; FSD2R=200@2025-01', '01-01']);
     const back = await (await upsert(reqOf('/services', page.data), R)).json();
     assert.deepEqual(back.summary, { created: 0, updated: 0, unchanged: 1, errors: 0 }, JSON.stringify(back));
+});
+
+test('I0 par code et mois (valeur lue dans les indices paramétrés) ; révision du contrat par activité, héritée par les prestations', async () => {
+    // Prestation : « CODE@AAAA-MM » → valeur paramétrée ; mois absent → erreur ; valeur saisie différente → avertissement.
+    const plan = await planImport('services', [HEADER,
+        ['SIT-05501', 'P2R', '2025-07-01', '4000', '', 'P2-REV', 'ICHTR@2025-03; FSD2R@2025-03', ''],
+        ['SIT-05501', 'P2R', '2025-07-01', '4000', '', 'P2-REV', 'ICHTR@2031-01; FSD2R@2025-03', ''],
+        ['SIT-05501', 'P2R', '2025-07-01', '4000', '', 'P2-REV', 'ICHTR=99@2025-01; FSD2R@2025-01', ''],
+    ]);
+    assert.deepEqual(plan.items[0].messages, []);
+    assert.match(plan.items[1].messages.join(' '), /ICHTR : aucune valeur paramétrée pour 2031-01/);
+    assert.match(plan.items[2].warnings.join(' '), /ICHTR 2025-01 : valeur saisie 99, paramétrée 100/);
+
+    // Contrat : révision P2 (I0 par mois) ; une prestation sans règle en hérite à la facturation.
+    await set('contracts', 'rv-k2', {
+        contractNumber: 'CTN-05502', clientId: 'rv-cli', clientName: 'Client révisé', companyId: 'rv-co', status: 'Actif', externalRef: 'RV-K2',
+        startDate: paris('2025-07-01'), endDate: paris('2027-06-30'), billingSchedule: 'Trimestriel', siteIds: ['rv-s2'], activityIds: ['rv-p2'], invoicingType: 'multi-site',
+    });
+    await set('sites', 'rv-s2', { code: 'SIT-05502', name: 'Site hérité', clientId: 'rv-cli', contractId: 'rv-k2' });
+    const k = await applyImport('contracts', [['Réf. externe', 'Révisions'], ['RV-K2', 'P2R = P2-REV, ICHTR@2025-01 + FSD2R@2025-01, 01/01']], { by: 'admin@example.com' });
+    assert.deepEqual([k.updated, k.errors.length], [1, 0], JSON.stringify(k.errors));
+    assert.deepEqual((await adminDb.collection('contracts').doc('rv-k2').get()).get('revisions'), [{
+        activityId: 'rv-p2', revisionRuleId: 'rv-r', revisionMonths: 12, revisionAnchor: '01-01',
+        initialIndexValues: [{ indexId: 'rv-i1', valueId: 'rv-i1-2025-01', value: 100, period: '2025-01' }, { indexId: 'rv-i2', valueId: 'rv-i2-2025-01', value: 200, period: '2025-01' }],
+    }]);
+    const p = await applyImport('services', [HEADER, ['SIT-05502', 'P2R', '2025-07-01', '4000', 'À échoir R', '', '', '']], { by: 'admin@example.com' });
+    assert.deepEqual([p.created, p.errors.length], [1, 0], JSON.stringify(p.errors));
+    const { invoice } = await prepareContractInvoice('rv-k2', '2026-01-01', { isProforma: true, until: '2026-01-01' });
+    const revisee = invoice.lineItems.find(l => l.periodStartDate === '2026-01-01');
+    // Indices d'oct. à déc. 2025 (octobre porté à 150 par le test précédent) : ICHTR 123,67 / 100, FSD2R 220 / 200
+    // → 0,15 + 0,85 × (0,6 × 1,2367 + 0,4 × 1,10) = 1,1547.
+    assert.equal(revisee?.revision?.coefficient, 1.1547);
+    assert.equal(revisee?.total, 1154.7);
+    // Erreurs de saisie de la colonne.
+    const mauvais = await planImport('contracts', [['Réf. externe', 'Révisions'], ['RV-K2', 'P9 = P2-REV, ICHTR@2025-01 | P2R = P2-REV, ICHTR@2025-01, 31/02']]);
+    assert.match(mauvais.items[0].messages.join(' '), /activité « P9 » inconnue.*indices de base manquants pour la règle P2-REV \(FSD2R\).*date anniversaire « 31\/02 » invalide/);
 });
