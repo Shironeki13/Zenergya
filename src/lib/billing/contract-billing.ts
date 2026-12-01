@@ -65,14 +65,14 @@ export function scheduleOf(name: string | undefined | null): { months: number; l
 }
 
 export type Terme = 'echoir' | 'echu';
-/** Terme d'après son nom (« À échoir », « Terme échu »…) ; null si illisible. */
+/** Terme d'après son nom (« À échoir », « Échu », « Terme échu »…) ; null si illisible. */
 export function termeOf(name: string | undefined | null): Terme | null {
     const n = normText(name);
     if (/echoir|avance/.test(n)) return 'echoir';
     if (/echu/.test(n)) return 'echu';
     return null;
 }
-export const TERME_LABEL: Record<Terme, string> = { echoir: 'à échoir', echu: 'à terme échu' };
+export const TERME_LABEL: Record<Terme, string> = { echoir: 'à échoir', echu: 'échu' };
 
 // --- Données ---
 
@@ -569,7 +569,7 @@ export function dueInvoiceLines(input: BillingInput, invoices: BilledInvoice[], 
             const item = p.e.item;
             lines.push({
                 description: `${item.p1Famille === 'ABONNEMENT' ? 'P1A Abonnement — ' : ''}${p.p1 ? 'Acompte ' : p.releve ? `P1 au compteur (${p.releve.usage === 'ecs' ? 'ECS' : 'chauffage'}) — ` : p.dju ? 'P1 MTI au DJU — ' : ''}${item.activity.label}${item.label ? ` — ${item.label}` : ''} (${item.scheduleLabel}, ${TERME_LABEL[item.terme]}) — Site : ${item.site.name} — ${period(p)}${prorata(p)}${texteQuotePart(t.quotePart, rate)}${p1Text(p)}${releveText(p)}${djuText(p)}${revised(p)}`,
-                quantity: 1, unitPrice: p.amount, total: p.amount, siteId: item.site.id, activityCode: item.activity.code, vatRate: rate,
+                quantity: 1, unitPrice: p.amount, total: p.amount, siteId: item.site.id, siteName: item.site.name, activityCode: item.activity.code, vatRate: rate,
                 itemKey: item.key, ...(item.serviceId && { serviceId: item.serviceId }), periodStartDate: p.start, periodEndDate: p.end,
                 ...(p.revision && { baseAmount: p.base, revision: p.revision }),
                 ...(p.p1 && { p1Acompte: { siteId: item.site.id, usage: item.p1Usage ?? 'chauffage', mois: p.p1 } }),

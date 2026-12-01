@@ -129,7 +129,7 @@ async function referentiels() {
         ['demo-p3r', 'P3R', 'Garantie totale (renouvellement)', 'P3', 'demo-tva20'],
     ]) await set('activities', id, { code, label, type, vatRateId: vat });
     for (const [id, name] of [['demo-mens', 'Mensuel'], ['demo-trim', 'Trimestriel'], ['demo-ann', 'Annuel']]) await set('schedules', id, { name });
-    for (const [id, name] of [['demo-echoir', 'À échoir'], ['demo-echu', 'Terme échu']]) await set('terms', id, { name });
+    for (const [id, name] of [['demo-echoir', 'À échoir'], ['demo-echu', 'Échu']]) await set('terms', id, { name });
     await set('paymentTerms', 'demo-30j', { code: '30J', deadline: '30 jours', days: 30, endOfMonth: false });
     await set('paymentTerms', 'demo-45fdm', { code: '45FDM', deadline: '45 jours fin de mois', days: 45, endOfMonth: true });
     for (const [id, code, label, unit] of [['demo-mt-gaz', 'GAZ', 'Gaz naturel', 'm³'], ['demo-mt-calo', 'CALO', 'Compteur de calories', 'MWh'], ['demo-mt-eau', 'EAU', 'Eau chaude sanitaire', 'm³'], ['demo-mt-elec', 'ELEC', 'Électricité', 'kWh']]) {
@@ -246,13 +246,13 @@ const CONTRATS: DefContrat[] = [
             // Chauffage au compteur TRIMESTRIEL : formule de NC gaz − ECS, coefficient de gestion du contrat. ECS au compteur MENSUELLE, coefficient propre.
             { nom: 'Tilleuls - Bâtiment A', adresse: '4 allée des Tilleuls', compteur: 'GAZ', ecs: true, besoin: 900, performance: 1.0,
                 p1: { marche: 'MTI', prixBase: 72, prixBaseEcs: 6.4, station: 'DEMO-LYON', nc: 'gaz-ecs', nb: 900, djuRef: 2350 },
-                prestations: [{ act: 'P1', montant: 0, periodicite: 'Trimestriel', terme: 'Terme échu', p1: { type: 'CHAUFFAGE', mode: 'releve', coef: 'contrat' } },
-                    { act: 'P1E', montant: 0, periodicite: 'Mensuel', terme: 'Terme échu', p1: { type: 'ECS', mode: 'releve', compteur: 'ecs', coef: 'prestation', coefValeur: 1.05 } },
+                prestations: [{ act: 'P1', montant: 0, periodicite: 'Trimestriel', terme: 'Échu', p1: { type: 'CHAUFFAGE', mode: 'releve', coef: 'contrat' } },
+                    { act: 'P1E', montant: 0, periodicite: 'Mensuel', terme: 'Échu', p1: { type: 'ECS', mode: 'releve', compteur: 'ecs', coef: 'prestation', coefValeur: 1.05 } },
                     { act: 'P2', montant: 3600 }, { act: 'P3', montant: 1400 }] },
             // Chauffage au compteur MENSUEL sur son compteur gaz, sans coefficient ; intéressement MTI (économie).
             { nom: 'Tilleuls - Bâtiment B', adresse: '6 allée des Tilleuls', compteur: 'GAZ', besoin: 700, performance: 0.93,
                 p1: { marche: 'MTI', prixBase: 72, station: 'DEMO-LYON', nc: 'gaz', nb: 700, djuRef: 2350 },
-                prestations: [{ act: 'P1', montant: 0, periodicite: 'Mensuel', terme: 'Terme échu', p1: { type: 'CHAUFFAGE', mode: 'releve', compteur: 'gaz', coef: 'aucun', puInteressement: 72 } },
+                prestations: [{ act: 'P1', montant: 0, periodicite: 'Mensuel', terme: 'Échu', p1: { type: 'CHAUFFAGE', mode: 'releve', compteur: 'gaz', coef: 'aucun', puInteressement: 72 } },
                     { act: 'P2', montant: 2600 }, { act: 'P3', montant: 1000 }] }] },
     { client: 1, libelle: 'Sous-station réseau de chaleur', debut: '2025-01-01', fin: '2030-12-31', marche: 'Privé', activites: ['P2', 'P3'], base: { P2: 8400, P3: 3100 }, echeancier: 'Trimestriel', tacite: false, station: 'DEMO-LYON',
         sites: [{ nom: 'Parc des Cèdres - Sous-station', adresse: '18 avenue des Cèdres', compteur: 'CALO', prestations: [{ act: 'P2', montant: 8400 }, { act: 'P3', montant: 3100 }] }] },
@@ -262,7 +262,7 @@ const CONTRATS: DefContrat[] = [
         sites: [{ nom: 'Belvédère - Chaufferie', adresse: '2 montée du Belvédère', compteur: 'GAZ', ecs: true, besoin: 1050, performance: 1.08,
             p1: { marche: 'MCI', prixBase: 74, prixBaseEcs: 6.2, station: 'DEMO-LYON', quantiteAcompte: 1100, nc: 'gaz', nb: 1050, djuRef: 2350 },
             prestations: [{ act: 'P1', montant: 0, periodicite: 'Mensuel', terme: 'À échoir', p1: { type: 'CHAUFFAGE', mode: 'acompte', compteur: 'gaz', puInteressement: 74 } },
-                { act: 'P1E', montant: 0, periodicite: 'Mensuel', terme: 'Terme échu', p1: { type: 'ECS', mode: 'releve', compteur: 'ecs', coef: 'aucun' } },
+                { act: 'P1E', montant: 0, periodicite: 'Mensuel', terme: 'Échu', p1: { type: 'ECS', mode: 'releve', compteur: 'ecs', coef: 'aucun' } },
                 { act: 'P2', montant: 4800 }] }] },
     { client: 3, libelle: 'Patrimoine Lyon 7e - lot 1', debut: '2025-07-01', fin: '2031-06-30', marche: 'Privé', activites: ['P2', 'P3'], base: { P2: 15600, P3: 7200 }, echeancier: 'Trimestriel', tacite: false, facturation: 'Globale', station: 'DEMO-LYON',
         sites: [{ nom: 'Résidence Gerland', adresse: '55 rue du Logement', compteur: 'GAZ', prestations: [{ act: 'P2', montant: 5200 }, { act: 'P3', montant: 2400 }] },
@@ -273,17 +273,17 @@ const CONTRATS: DefContrat[] = [
         p1: {}, saisons: SAISONS,
         sites: [{ nom: 'Mairie de Saint-Exemple', adresse: '1 place de la Mairie', compteur: 'GAZ', besoin: 260, performance: 1.0,
                 p1: { marche: 'MTI', prixBase: 38.6, station: 'DEMO-LYON', nc: 'gaz', nb: 260, djuRef: 2308 },
-                prestations: [{ act: 'P1', montant: 10036.4, periodicite: 'Mensuel', terme: 'Terme échu', p1: { type: 'CHAUFFAGE', mode: 'dju' } }, { act: 'P2', montant: 4800 }] },
+                prestations: [{ act: 'P1', montant: 10036.4, periodicite: 'Mensuel', terme: 'Échu', p1: { type: 'CHAUFFAGE', mode: 'dju' } }, { act: 'P2', montant: 4800 }] },
             { nom: 'Gymnase municipal', adresse: '5 rue du Stade', compteur: 'GAZ', besoin: 360, performance: 1.0,
                 p1: { marche: 'MTI', prixBase: 38.6, station: 'DEMO-LYON', nc: 'gaz', nb: 360, djuRef: 2308 },
-                prestations: [{ act: 'P1', montant: 13896, periodicite: 'Mensuel', terme: 'Terme échu', p1: { type: 'CHAUFFAGE', mode: 'dju' } }, { act: 'P2', montant: 5000 }] },
+                prestations: [{ act: 'P1', montant: 13896, periodicite: 'Mensuel', terme: 'Échu', p1: { type: 'CHAUFFAGE', mode: 'dju' } }, { act: 'P2', montant: 5000 }] },
             { nom: 'Médiathèque', adresse: '8 rue des Arts', prestations: [{ act: 'P2', montant: 3000 }] }] },
     // Début en cours de mois (15/09/2025) : septembre au prorata des DJU (pas de relevé à la date) ; coefficient de gestion propre.
     { client: 5, libelle: 'Groupe scolaire - chauffage', debut: '2025-09-15', fin: '2029-08-31', marche: 'Public', activites: ['P1', 'P2'], base: { P1: 30000, P2: 5400 }, echeancier: 'Mensuel', tacite: false, station: 'DEMO-PARIS',
         p1: {},
         sites: [{ nom: 'École élémentaire Jules-Exemple', adresse: '9 rue des Écoles', compteur: 'GAZ', besoin: 420, performance: 1.0,
             p1: { marche: 'MT', prixBase: 80, station: 'DEMO-PARIS', nc: 'gaz', nb: 420, djuRef: 2250 },
-            prestations: [{ act: 'P1', montant: 0, periodicite: 'Mensuel', terme: 'Terme échu', p1: { type: 'CHAUFFAGE', mode: 'releve', compteur: 'gaz', coef: 'prestation', coefValeur: 1.04, prorata: 'releve_dju' } },
+            prestations: [{ act: 'P1', montant: 0, periodicite: 'Mensuel', terme: 'Échu', p1: { type: 'CHAUFFAGE', mode: 'releve', compteur: 'gaz', coef: 'prestation', coefValeur: 1.04, prorata: 'releve_dju' } },
                 { act: 'P2', montant: 5400 }] }] },
     // MTI avec décompte (modèle d'une copropriété) : acomptes 1/7 d'octobre à avril, décompte en fin de saison, intéressement
     // avec franchise de ±4 % ; ECS au compteur, trimestrielle.
@@ -293,7 +293,7 @@ const CONTRATS: DefContrat[] = [
         sites: [{ nom: 'Square Voltaire - Chaufferie', adresse: '140 boulevard Voltaire', compteur: 'GAZ', ecs: true, besoin: 640, performance: 0.97,
             p1: { marche: 'MTI', prixBase: 81.6, prixBaseEcs: 10.5, station: 'DEMO-PARIS', quantiteAcompte: 640, nc: 'gaz-ecs', nb: 640, djuRef: 2250 },
             prestations: [{ act: 'P1', montant: 0, periodicite: 'Mensuel', terme: 'À échoir', p1: { type: 'CHAUFFAGE', mode: 'acompte', compteur: 'gaz', puInteressement: 81.6 } },
-                { act: 'P1E', montant: 0, periodicite: 'Trimestriel', terme: 'Terme échu', p1: { type: 'ECS', mode: 'releve', compteur: 'ecs', coef: 'aucun' } },
+                { act: 'P1E', montant: 0, periodicite: 'Trimestriel', terme: 'Échu', p1: { type: 'ECS', mode: 'releve', compteur: 'ecs', coef: 'aucun' } },
                 { act: 'P2', montant: 7300 }, { act: 'P3', montant: 2900 }] }] },
     { client: 7, libelle: 'Maintenance CVC bureaux', debut: '2025-04-01', fin: '2028-03-31', marche: 'Privé', activites: ['P2'], base: { P2: 21600 }, echeancier: 'Mensuel', tacite: true, station: 'DEMO-PARIS',
         sites: [{ nom: 'Quai Est - Bâtiment principal', adresse: '30 quai de l\'Exemple', compteur: 'CALO', prestations: [{ act: 'P2', montant: 21600, periodicite: 'Mensuel' }] }] },
@@ -847,6 +847,12 @@ async function heuresDemo(affaires: { circulateur: string; chaufferie: string },
     await remiseAZero();
     await referentiels();
     await comptes();
+    if (env.DEMO_VIDE === '1') {
+        // Démo vide : paramétrage, comptes, météo et indices seulement ; les données métier viennent des imports.
+        await meteoEtIndices();
+        console.log('Jeu de données prêt (démo vide : aucun client, contrat ni facture).');
+        process.exit(0);
+    }
     const codesClients = await clientsEtContacts();
     const djuMois = await meteoEtIndices();
     const { contrats } = await contratsEtPatrimoine(codesClients, djuMois);

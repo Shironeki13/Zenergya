@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, CalendarPlus, CheckCircle2, ExternalLink, Info, Eye, EyeOff, FileText, Loader2, Receipt, Maximize2, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Info, Eye, EyeOff, FileText, Loader2, Receipt, Maximize2, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { PastilleActivite } from '@/components/ui/pastilles';
@@ -21,7 +21,7 @@ import { apercuFacturationAction, previewBatchBillingAction } from '@/lib/billin
 import { controlesEmission } from '@/lib/billing/controle';
 import { fileFacturation, libelleRetard, suivant, type ContratAFacturer } from '@/lib/billing/file';
 import { frDay, vatTotals } from '@/lib/billing/contract-billing';
-import { basculer, cochable, controleSelection, lienBlocage, lignesRetenues } from '@/lib/billing/selection';
+import { basculer, basculerPlusieurs, cochable, controleSelection, etatGroupe, lienBlocage, lignesRetenues, type EcheanceDue } from '@/lib/billing/selection';
 import type { ApercuFacturation } from '@/services/contract-billing-admin';
 
 const eur = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -98,6 +98,18 @@ function Facturation() {
 
     const dues = apercu?.echeances ?? [];
     const totaux = useMemo(() => vatTotals(lignesRetenues(dues, selection)), [dues, selection]);
+    // Contrat › sites › prestations : échéances regroupées par site (facturation globale : un seul groupe).
+    const groupes = useMemo(() => {
+        const m = new Map<string, EcheanceDue[]>();
+        for (const e of dues) { const k = apercu?.contrat.global ? '' : e.site; m.set(k, [...(m.get(k) ?? []), e]); }
+        return [...m.entries()].map(([site, echeances]) => ({ site, echeances, ids: echeances.filter(e => !e.blocage && cochable(dues, e)).map(e => e.id) }));
+    }, [dues, apercu]);
+    const cochables = useMemo(() => groupes.flatMap(g => g.ids), [groupes]);
+    const [ouverts, setOuverts] = useState<Set<string> | null>(null);
+    useEffect(() => { setOuverts(null); }, [apercu?.contrat.id]);
+    // Peu de sites : tout est déplié ; beaucoup : replié (la case du site suffit à tout cocher).
+    const estOuvert = (site: string) => ouverts ? ouverts.has(site) : groupes.length <= 5;
+    const basculerOuvert = (site: string) => setOuverts(o => { const n = new Set(o ?? (groupes.length <= 5 ? groupes.map(g => g.site) : [])); if (n.has(site)) n.delete(site); else n.add(site); return n; });
     const anomalies = dues.length ? controleSelection(dues, selection) : [];
     const bloque = !apercu || apercu.blocages.length > 0 || anomalies.length > 0 || !!envoi || chargement;
     const bloquees = dues.filter(e => e.blocage).length;
@@ -282,8 +294,32 @@ function Facturation() {
                             <p className="text-sm text-muted-foreground">Rien à facturer à cette date : tout est facturé{apercu.prochaine ? `, prochaine échéance le ${frDay(apercu.prochaine)}` : ''}.</p>
                         )}
                         {dues.length > 0 && (
-                            <div className="divide-y rounded-md border">
-                                {dues.map(e => {
+                            <div className="space-y-2">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                    <Button variant="outline" size="sm" disabled={cochables.length === 0} onClick={() => setSelection(s => basculerPlusieurs(dues, s, cochables, true))}>Tout sélectionner</Button>
+                                    <Button variant="outline" size="sm" disabled={selection.length === 0} onClick={() => setSelection(s => basculerPlusieurs(dues, s, dues.map(e => e.id), false))}>Tout désélectionner</Button>
+                                    <span>{selection.length} échéance{selection.length > 1 ? 's' : ''} sur {dues.length}{apercu.contrat.global ? '' : ` — ${groupes.length} site${groupes.length > 1 ? 's' : ''}`}</span>
+                                </div>
+                                {groupes.map(g => {
+                                    const ouvert = apercu.contrat.global || estOuvert(g.site);
+                                    const retenu = g.echeances.filter(e => selection.includes(e.id)).reduce((t, e) => t + e.montant, 0);
+                                    const prestations = new Set(g.echeances.flatMap(e => e.cles)).size;
+                                    return (
+                                        <div key={g.site} className="rounded-md border">
+                                            {!apercu.contrat.global && (
+                                                <div className="flex items-center gap-3 bg-muted/40 px-3 py-2">
+                                                    <Checkbox disabled={g.ids.length === 0} checked={etatGroupe(g.ids, selection)} onCheckedChange={v => setSelection(s => basculerPlusieurs(dues, s, g.ids, v === true))} aria-label={`Tout le site ${g.site}`} />
+                                                    <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium" onClick={() => basculerOuvert(g.site)} aria-expanded={ouvert}>
+                                                        {ouvert ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                                                        <span className="truncate">{g.site}</span>
+                                                        <span className="shrink-0 text-xs font-normal text-muted-foreground">{prestations} prestation{prestations > 1 ? 's' : ''}{g.echeances.length !== prestations ? `, ${g.echeances.length} échéances` : ''}</span>
+                                                    </button>
+                                                    <div className="whitespace-nowrap text-sm font-semibold tabular-nums">{eur(retenu)}</div>
+                                                </div>
+                                            )}
+                                            {ouvert && (
+                                                <div className={`divide-y ${apercu.contrat.global ? '' : 'border-t'}`}>
+                                                    {g.echeances.map(e => {
                                     const avance = e.facturableLe > aujourdhui();
                                     const libre = cochable(dues, e);
                                     if (e.blocage) {
@@ -295,7 +331,7 @@ function Facturation() {
                                                     <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                                                         <PastilleActivite code={e.famille ?? e.activite} /><span>{e.libelle}</span><Badge variant="destructive">bloquée</Badge>
                                                     </div>
-                                                    <div className="text-xs text-muted-foreground">{e.site} — du {frDay(e.debut)} au {frDay(e.fin)}</div>
+                                                    <div className="text-xs text-muted-foreground">{apercu.contrat.global ? `${e.site} — ` : ''}du {frDay(e.debut)} au {frDay(e.fin)}</div>
                                                     <div className="mt-1 text-xs text-destructive">{e.blocage.message}</div>
                                                     <a href={lien.href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
                                                         <ExternalLink className="h-3 w-3" />{lien.libelle}
@@ -315,10 +351,15 @@ function Facturation() {
                                                     {e.prorata && <Badge variant="outline">prorata</Badge>}
                                                     {avance && <Badge variant="outline" className="border-amber-500 text-amber-700">d'avance</Badge>}
                                                 </div>
-                                                <div className="text-xs text-muted-foreground">{e.site} — du {frDay(e.debut)} au {frDay(e.fin)}{avance ? ` — facturable à partir du ${frDay(e.facturableLe)}` : ''}</div>
+                                                <div className="text-xs text-muted-foreground">{apercu.contrat.global ? `${e.site} — ` : ''}du {frDay(e.debut)} au {frDay(e.fin)}{avance ? ` — facturable à partir du ${frDay(e.facturableLe)}` : ''}</div>
                                             </div>
                                             <div className="whitespace-nowrap text-sm font-semibold tabular-nums">{eur(e.montant)}</div>
                                         </label>
+                                    );
+                                })}
+                                                </div>
+                                            )}
+                                        </div>
                                     );
                                 })}
                             </div>

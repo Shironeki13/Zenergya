@@ -127,6 +127,23 @@ export function basculer(echeances: Ordre[], selection: string[], id: string, co
     return echeances.filter(e => s.has(e.id)).map(e => e.id);
 }
 
+/**
+ * Coche ou décoche un ensemble d'échéances (tout le contrat, un site) en gardant l'ordre : les échéances bloquées, ou
+ * précédées d'une échéance bloquée, restent décochées.
+ */
+export function basculerPlusieurs(echeances: Ordre[], selection: string[], ids: string[], coche: boolean): string[] {
+    const cibles = echeances.filter(e => ids.includes(e.id));
+    let s = selection;
+    for (const e of coche ? cibles : [...cibles].reverse()) if (!coche || cochable(echeances, e)) s = basculer(echeances, s, e.id, coche);
+    return s;
+}
+
+/** État d'une case regroupant des échéances : toutes cochées, aucune, ou en partie. */
+export function etatGroupe(ids: string[], selection: string[]): boolean | 'indeterminate' {
+    const n = ids.filter(id => selection.includes(id)).length;
+    return n === 0 ? false : n === ids.length ? true : 'indeterminate';
+}
+
 /** Anomalies d'une sélection : vide, inconnue (l'aperçu a changé) ou trouée. Aucune : sélection facturable. */
 export function controleSelection(echeances: Ordre[], selection: string[]): string[] {
     if (selection.length === 0) return ['Aucune échéance sélectionnée.'];

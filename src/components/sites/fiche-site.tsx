@@ -96,7 +96,7 @@ export function TableauPrestations({ services, activities, schedules, onOuvrir, 
                                         <TableCell className="whitespace-nowrap text-sm">{jour(s.startDate)} → {s.endDate ? jour(s.endDate) : '…'}</TableCell>
                                         <TableCell>
                                             {manques.length ? <Badge variant="destructive" title={`Manque : ${manques.join(', ')}`}>Incomplète</Badge>
-                                                : actif ? <Badge variant="outline" className={TON_POSITIF}>En vigueur</Badge> : <Badge variant="outline">Hors période</Badge>}
+                                                : actif ? <Badge variant="outline" className={TON_POSITIF}>Active</Badge> : <Badge variant="outline">Hors période</Badge>}
                                         </TableCell>
                                     </TableRow>
                                 );

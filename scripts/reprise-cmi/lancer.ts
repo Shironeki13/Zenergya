@@ -17,7 +17,7 @@ mkdirSync(sortie, { recursive: true });
 const MODELE: Correspondances = {
     societe: 'À COMPLÉTER : code société (ex. VEF)', agence: 'À COMPLÉTER : agence', secteur: 'À COMPLÉTER : secteur', responsableFacturation: 'À COMPLÉTER : e-mail ADV',
     agences: {}, conditionsPaiement: { 210: '30J', 206: '45FDM' }, tva: { 20: 'TVA20', 10: 'TVA10', '5,5': 'TVA5,5' },
-    termes: { echu: 'Terme échu', echoir: 'À échoir' }, periodicites: { M: 'Mensuel', T: 'Trimestriel', S: 'Semestriel', A: 'Annuel' },
+    termes: { echu: 'Échu', echoir: 'À échoir' }, periodicites: { M: 'Mensuel', T: 'Trimestriel', S: 'Semestriel', A: 'Annuel' },
     activites: { P2: 'P2', P3: 'P3', '3R': 'P3R' },
 };
 let corr = MODELE;

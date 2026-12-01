@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dueInvoiceLines, type BillingInput } from '../src/lib/billing/contract-billing';
-import { basculer, cochable, controleSelection, echeancesDues, lienBlocage, lignesRetenues } from '../src/lib/billing/selection';
+import { basculer, basculerPlusieurs, cochable, controleSelection, echeancesDues, etatGroupe, lienBlocage, lignesRetenues } from '../src/lib/billing/selection';
 
 const input = (global = false): BillingInput => ({
     contract: { id: 'k', siteIds: ['s1', 's2'], activityIds: ['p2', 'p3'], startDate: '2026-01-01', endDate: '2027-12-31', billingSchedule: 'Trimestriel', ...(global && { invoicingType: 'global' }) } as BillingInput['contract'],
@@ -67,4 +67,19 @@ test('blocage en milieu de prestation : les échéances suivantes ne sont pas co
     assert.deepEqual(ordre.map(e => cochable(ordre, e)), [true, false, false, true]);
     assert.deepEqual(basculer(ordre, ['a1'], 'a3', true), ['a1']);
     assert.deepEqual(basculer(ordre, ['a1'], 'b1', true), ['a1', 'b1']);
+});
+
+test('tout cocher / décocher, par contrat ou par site ; état de la case du groupe', () => {
+    const dues = echeancesDues(dueInvoiceLines(input(), [], '2026-04-01'));
+    const ids = dues.map(e => e.id);
+    assert.deepEqual(basculerPlusieurs(dues, [], ids, true), ids);
+    assert.deepEqual(basculerPlusieurs(dues, ids, ids, false), []);
+    const beta = dues.filter(e => e.site === 'Bêta').map(e => e.id);
+    const sel = basculerPlusieurs(dues, [], beta, true);
+    assert.deepEqual(sel, beta);
+    assert.equal(etatGroupe(beta, sel), true);
+    assert.equal(etatGroupe(ids, sel), 'indeterminate');
+    assert.equal(etatGroupe(ids, []), false);
+    // Décocher un site ne touche pas aux autres.
+    assert.deepEqual(basculerPlusieurs(dues, ids, beta, false), ids.filter(id => !beta.includes(id)));
 });

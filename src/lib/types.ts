@@ -645,6 +645,7 @@ export type InvoiceLineItem = {
     unitPrice: number;
     total: number;
     siteId?: string; // Optional: for detailed billing per site
+    siteName?: string; // Nom du site à l'émission (facture détaillée par site)
     activityCode: string; // To group items by P1, P2, etc.
     vatRate?: number; // Taux de TVA de la ligne, en % (factures multi-taux, ex. issues d'un devis)
     unit?: string;

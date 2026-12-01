@@ -126,6 +126,8 @@ const FAMILLE_PDF: Record<FamilleActivite, { fond: string; texte: string; trait:
     P3: { fond: '#ecfdf5', texte: '#047857', trait: '#6ee7b7' },
     autre: { fond: '#f8fafc', texte: '#334155', trait: '#cbd5e1' },
 };
+/** Bandeau d'un site facturé (facture détaillée par site). */
+const TON_SITE = { fond: C.fond, texte: C.nuit, trait: C.trait };
 
 const f = StyleSheet.create({
     page: { paddingTop: 0, paddingHorizontal: 36, paddingBottom: 60, fontSize: 8.5, fontFamily: 'Helvetica', color: C.texte },
@@ -157,6 +159,7 @@ const f = StyleSheet.create({
     refValeur: { fontFamily: 'Helvetica-Bold', textAlign: 'right', maxWidth: '65%' },
     th: { flexDirection: 'row', backgroundColor: C.nuit, color: '#ffffff', fontFamily: 'Helvetica-Bold', fontSize: 7.5, paddingVertical: 5, paddingHorizontal: 6, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
     groupe: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingHorizontal: 6, marginTop: 5, borderLeftWidth: 2.5 },
+    siteFacture: { fontSize: 8.5, fontFamily: 'Helvetica-Bold', marginRight: 8, maxWidth: '60%' },
     pastille: { fontSize: 7, fontFamily: 'Helvetica-Bold', borderWidth: 0.75, borderRadius: 3, paddingVertical: 1.5, paddingHorizontal: 5, marginRight: 6 },
     groupeLibelle: { flex: 1, fontSize: 7.5, color: C.ardoise },
     groupeTotal: { fontFamily: 'Helvetica-Bold', fontSize: 8 },
@@ -427,11 +430,21 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
     const period = (p: string) => `${p.slice(5, 7)}/${p.slice(0, 4)}`;
     const pct = (rate: number) => `${rate.toLocaleString('fr-FR')} %`;
 
+    // Facture détaillée par site (contrat multi-site) : un bandeau par site, ses prestations dessous. Sinon (facturation
+    // globale, devis, travaux) : regroupement par activité, sans détail par site.
+    const nomSite = (item: InvoiceLineItem) => item.siteName ?? /— Site : (.+?) — /.exec(item.description)?.[1] ?? '';
+    const parSite = data.lineItems.length > 0 && data.lineItems.every(i => i.siteId && !i.itemKeys);
     const groups = data.lineItems.reduce<Record<string, InvoiceLineItem[]>>((acc, item) => {
-        const key = item.activityCode || 'Autres';
+        const key = parSite ? item.siteId! : item.activityCode || 'Autres';
         (acc[key] ||= []).push(item);
         return acc;
     }, {});
+    // Une prestation peut tenir sur plusieurs lignes (ventilation de TVA, plusieurs périodes) : on compte les prestations.
+    const compte = (items: InvoiceLineItem[]) => {
+        const cles = items.flatMap((x, i) => x.itemKeys?.length ? x.itemKeys : [x.itemKey ?? x.serviceId ?? `#${i}`]);
+        const n = new Set(cles).size;
+        return cles.some(c => !c.startsWith('#')) ? `${n} prestation${n > 1 ? 's' : ''}` : `${n} ligne${n > 1 ? 's' : ''}`;
+    };
 
     const legalIds = [
         company.siret ? `SIRET ${company.siret}` : company.siren ? `SIREN ${company.siren}` : undefined,
@@ -444,8 +457,9 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
         // Avoir d'une seule facture : le rappel « Avoir sur facture … : » de chaque ligne est dans l'en-tête.
         const brut = designation(item, !!data.annexes?.length);
         const t = kind === 'creditNote' && data.references?.length === 1 ? brut.replace(/^Avoir sur facture [^:]+:\s*/, '') : brut;
-        const k = t.indexOf(' — ');
-        if (k >= 0) return { principal: t.slice(0, k), detail: t.slice(k + 3) };
+        const t2 = parSite ? t.replace(/— Site : .+? — /, '— ') : t;
+        const k = t2.indexOf(' — ');
+        if (k >= 0) return { principal: t2.slice(0, k), detail: t2.slice(k + 3) };
         // Ligne de travaux « Poste : avancement… » : le poste en gras, l'avancement en détail.
         const c = t.indexOf(' : ');
         return c > 0 && c <= 90 ? { principal: t.slice(0, c), detail: t.slice(c + 3) } : { principal: t, detail: '' };
@@ -543,21 +557,26 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
                     <Text style={f.colUnit}>P.U. HT</Text>
                     <Text style={f.colTotal}>Total HT</Text>
                 </View>
-                {Object.entries(groups).map(([activityCode, items]) => {
-                    const ton = FAMILLE_PDF[familleActivite(activityCode)];
+                {Object.entries(groups).map(([cle, items]) => {
+                    const ton = parSite ? TON_SITE : FAMILLE_PDF[familleActivite(cle)];
                     return (
-                        <View key={activityCode}>
+                        <View key={cle}>
                             <View style={[f.groupe, { backgroundColor: ton.fond, borderLeftColor: ton.texte }]} wrap={false}>
-                                <Text style={[f.pastille, { color: ton.texte, borderColor: ton.trait, backgroundColor: '#ffffff' }]}>{pdfTexte(activityCode)}</Text>
-                                <Text style={f.groupeLibelle}>{items.length > 1 ? `${items.length} lignes` : '1 ligne'}</Text>
+                                {parSite
+                                    ? <Text style={[f.siteFacture, { color: ton.texte }]}>{pdfTexte(nomSite(items[0]) || 'Site')}</Text>
+                                    : <Text style={[f.pastille, { color: ton.texte, borderColor: ton.trait, backgroundColor: '#ffffff' }]}>{pdfTexte(cle)}</Text>}
+                                <Text style={f.groupeLibelle}>{compte(items)}</Text>
                                 <Text style={[f.groupeTotal, { color: ton.texte }]}>{formatEur(items.reduce((t, x) => t + x.total, 0))}</Text>
                             </View>
                             {items.map((item, index) => {
                                 const d = decoupe(item);
+                                const tonLigne = FAMILLE_PDF[familleActivite(item.activityCode || 'Autres')];
                                 return (
                                     <View key={index} style={index % 2 ? [f.ligne, f.lignePaire] : f.ligne} wrap={false}>
                                         <View style={f.colDesc}>
-                                            <Text style={f.principal}>{d.principal}</Text>
+                                            {parSite
+                                                ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Text style={[f.pastille, { color: tonLigne.texte, borderColor: tonLigne.trait, backgroundColor: '#ffffff', marginRight: 4 }]}>{pdfTexte(item.activityCode || '—')}</Text><Text style={f.principal}>{d.principal}</Text></View>
+                                                : <Text style={f.principal}>{d.principal}</Text>}
                                             {d.detail && <Text style={f.detail}>{d.detail}</Text>}
                                         </View>
                                         <Text style={f.colQty}>{String(item.quantity)}</Text>

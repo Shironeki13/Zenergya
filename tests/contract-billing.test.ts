@@ -97,7 +97,7 @@ test('lignes de facture : une par échéance (multi-site) ou par activité, taux
         ['site:s1:p2', '2025-10-01', '2025-12-31', 300, 20],
         ['site:s1:p3', '2025-10-01', '2025-12-31', 249.75, 20],
     ]);
-    assert.match(due.lines[2].description, /Maintenance — Entretien \(Mensuel, à terme échu\) — Site : Prestations — du 01\/08\/2025 au 31\/08\/2025/);
+    assert.match(due.lines[2].description, /Maintenance — Entretien \(Mensuel, échu\) — Site : Prestations — du 01\/08\/2025 au 31\/08\/2025/);
 
     const twoSites: BillingInput = { ...base, services: [], sites: [base.sites[0], { id: 's2', name: 'Autre', amounts: [{ activityId: 'p2', amount: 800 }] }] };
     const global = dueInvoiceLines({ ...twoSites, contract: { ...contract, invoicingType: 'global' } }, [], '2025-07-01');
