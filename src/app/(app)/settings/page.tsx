@@ -39,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useData } from '@/context/data-context';
 import { ESCOMPTE_DEFAUT, PENALITES_DEFAUT, manquesSociete, natureActivite, type NatureActivite } from '@/lib/billing/mentions';
+import { formuleEnClair, indiceEnClair } from '@/lib/billing/revision';
 
 
 const fileToDataUrl = (file: File): Promise<string> => {
@@ -1444,6 +1445,9 @@ const RevisionRulesSection = () => {
     const [lagMonths, setLagMonths] = useState(1);
     const [decimals, setDecimals] = useState(4);
     const [rounding, setRounding] = useState<'nearest' | 'up'>('nearest');
+    const [indexSelection, setIndexSelection] = useState<'periode' | 'publication'>('periode');
+    const [missingValue, setMissingValue] = useState<'bloquer' | 'derniere-connue'>('bloquer');
+    const [publicationReference, setPublicationReference] = useState<'revision' | 'facturation'>('revision');
     const [paramA, setParamA] = useState<string>('');
     const [paramB, setParamB] = useState<string>('');
     const [ruleIndices, setRuleIndices] = useState<{ indexId: string; coefficient: number }[]>([]);
@@ -1459,6 +1463,9 @@ const RevisionRulesSection = () => {
         setLagMonths(1);
         setDecimals(4);
         setRounding('nearest');
+        setIndexSelection('periode');
+        setMissingValue('bloquer');
+        setPublicationReference('revision');
         setParamA('');
         setParamB('');
         setRuleIndices([]);
@@ -1478,6 +1485,9 @@ const RevisionRulesSection = () => {
             setLagMonths(item.lagMonths ?? 1);
             setDecimals(item.decimals ?? 4);
             setRounding(item.rounding ?? 'nearest');
+            setIndexSelection(item.indexSelection ?? 'periode');
+            setMissingValue(item.missingValue ?? 'bloquer');
+            setPublicationReference(item.publicationReference ?? 'revision');
             setParamA(item.paramA !== undefined ? String(item.paramA) : '');
             setParamB(item.paramB !== undefined ? String(item.paramB) : '');
             setRuleIndices(item.indices || []);
@@ -1521,7 +1531,7 @@ const RevisionRulesSection = () => {
         setIsSubmitting(true);
         try {
             const data = {
-                name, code, description, type, nbMonths, lagMonths, decimals, rounding, indices: validIndices, activityId, p1Type,
+                name, code, description, type, nbMonths, lagMonths, decimals, rounding, indexSelection, missingValue, publicationReference, indices: validIndices, activityId, p1Type,
                 ...(type === 'PONDERE_A_B' && { paramA: Number(paramA) || 0, paramB: Number(paramB) || 0 }),
             };
             if (editingItem) {
@@ -1700,7 +1710,28 @@ const RevisionRulesSection = () => {
                                     </Select>
                                 </div>
                                 <div className="space-y-2"><Label htmlFor="ruleNb">Moyenne (mois)</Label><Input id="ruleNb" type="number" min={1} max={12} value={nbMonths} onChange={e => setNbMonths(Math.max(1, Number(e.target.value) || 1))} /></div>
-                                <div className="space-y-2"><Label htmlFor="ruleLag">Décalage (mois)</Label><Input id="ruleLag" type="number" min={0} max={12} value={lagMonths} onChange={e => setLagMonths(Math.max(0, Number(e.target.value) || 0))} /></div>
+                                <div className="space-y-2"><Label htmlFor="ruleSel">Indice retenu</Label>
+                                    <Select value={indexSelection} onValueChange={v => setIndexSelection(v as 'periode' | 'publication')}>
+                                        <SelectTrigger id="ruleSel"><SelectValue /></SelectTrigger>
+                                        <SelectContent><SelectItem value="periode">Valeur du mois</SelectItem><SelectItem value="publication">Dernier indice publié</SelectItem></SelectContent>
+                                    </Select>
+                                </div>
+                                {indexSelection === 'periode' ? (<>
+                                    <div className="space-y-2"><Label htmlFor="ruleLag">Mois avant la révision</Label><Input id="ruleLag" type="number" min={0} max={12} value={lagMonths} onChange={e => setLagMonths(Math.max(0, Number(e.target.value) || 0))} /></div>
+                                    <div className="space-y-2"><Label htmlFor="ruleMiss">Si le mois manque</Label>
+                                        <Select value={missingValue} onValueChange={v => setMissingValue(v as 'bloquer' | 'derniere-connue')}>
+                                            <SelectTrigger id="ruleMiss"><SelectValue /></SelectTrigger>
+                                            <SelectContent><SelectItem value="bloquer">Bloquer la facture</SelectItem><SelectItem value="derniere-connue">Dernière valeur connue</SelectItem></SelectContent>
+                                        </Select>
+                                    </div>
+                                </>) : (
+                                    <div className="space-y-2"><Label htmlFor="ruleRef">Publié à la date</Label>
+                                        <Select value={publicationReference} onValueChange={v => setPublicationReference(v as 'revision' | 'facturation')}>
+                                            <SelectTrigger id="ruleRef"><SelectValue /></SelectTrigger>
+                                            <SelectContent><SelectItem value="revision">de la révision</SelectItem><SelectItem value="facturation">de la facture</SelectItem></SelectContent>
+                                        </Select>
+                                    </div>
+                                )}
                                 <div className="space-y-2"><Label htmlFor="ruleDec">Décimales</Label><Input id="ruleDec" type="number" min={2} max={6} value={decimals} onChange={e => setDecimals(Math.min(6, Math.max(2, Number(e.target.value) || 4)))} /></div>
                                 <div className="space-y-2"><Label htmlFor="ruleRound">Arrondi</Label>
                                     <Select value={rounding} onValueChange={v => setRounding(v as 'nearest' | 'up')}>
@@ -1712,10 +1743,10 @@ const RevisionRulesSection = () => {
                                     <div className="space-y-2"><Label htmlFor="ruleA">a (part fixe)</Label><Input id="ruleA" type="number" step="0.01" value={paramA} onChange={e => setParamA(e.target.value)} placeholder="0,15" /></div>
                                     <div className="space-y-2"><Label htmlFor="ruleB">b</Label><Input id="ruleB" type="number" step="0.01" value={paramB} onChange={e => setParamB(e.target.value)} placeholder="0,85" /></div>
                                 </>)}
-                                <p className="col-span-5 text-xs text-muted-foreground">
-                                    À chaque révision, chaque indice vaut la moyenne des {nbMonths} mois qui finissent {lagMonths} mois avant le mois de la révision
-                                    {lagMonths === 1 ? ' (dernier mois avant la révision)' : ''} ; coefficient arrondi à {decimals} décimales{rounding === 'up' ? ', au supérieur' : ''}.
-                                </p>
+                                <div className="col-span-5 rounded-md border bg-muted/30 p-2 text-xs">
+                                    <p className="font-medium">{formuleEnClair({ type, paramA: paramA === '' ? undefined : Number(paramA), paramB: paramB === '' ? undefined : Number(paramB), indices: ruleIndices.filter(i => i.indexId) }, indices)}</p>
+                                    <p className="text-muted-foreground">{indiceEnClair({ type, nbMonths, lagMonths, decimals, rounding, indexSelection, missingValue, publicationReference })}{indexSelection === 'publication' ? ' La date de publication vient de la synchronisation, sinon du délai de publication habituel de l\'indice (Indices).' : ''}</p>
+                                </div>
                             </div>
 
                             <div className="space-y-2">

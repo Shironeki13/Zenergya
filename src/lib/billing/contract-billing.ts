@@ -93,6 +93,7 @@ export type BillingService = {
     /** Ventilation de TVA en quote-parts (forfaits) ; renseignée, elle remplace `vatRateId`. */
     vatSplit?: QuotePartTva[];
     revisionRuleId?: string; initialIndexValues?: ServiceInitialIndexValue[]; revisionMonths?: number; revisionAnchor?: string; revisionFromStart?: boolean;
+    revisionMode?: 'contrat' | 'propre' | 'ferme';
     p1Mode?: 'forfait' | 'acompte' | 'releve' | 'dju';
     p1Type?: string;
     /** Refacturation à l'euro l'euro : frais de gestion ajoutés au montant du fournisseur, en % (absent : aucun). */
@@ -515,7 +516,7 @@ export function dueInvoiceLines(input: BillingInput, invoices: BilledInvoice[], 
             const date = config ? revisionInForce(config, start) : null;
             if (config && date) {
                 const known = frozen.get(`${e.item.key}|${date}`);
-                const computed = known ?? revisionAt(config, date, input.indices ?? [], input.indexValues ?? []);
+                const computed = known ?? revisionAt(config, date, input.indices ?? [], input.indexValues ?? [], until);
                 if ('error' in computed) {
                     bloquer(e, 'revision', `Révision impossible : ${e.item.activity.code} sur le site ${e.item.site.name}, ${computed.error}.`);
                     return;

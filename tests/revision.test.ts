@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    addMonthsToPeriod, parseAnchor, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce, revisionText, type RevisionConfig,
+    addMonthsToPeriod, calendrierEnClair, datePublicationValeur, formuleEnClair, indiceEnClair, parseAnchor, reglageRevision, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce, revisionText, type RevisionConfig,
 } from '../src/lib/billing/revision';
 import { dueInvoiceLines, type BillingInput } from '../src/lib/billing/contract-billing';
 import type { Index, IndexValue, RevisionRule } from '../src/lib/types';
@@ -136,4 +136,57 @@ test('révision du contrat par activité : héritée par les prestations sans r�
     const fixe: RevisionRule = { id: 'fixe', code: 'FERME', name: 'Prix ferme', type: 'FIXE', nbMonths: 1, indices: [] };
     const propre: BillingInput = { ...herite, revisionRules: [rule, fixe], services: [{ ...sansRegle, revisionRuleId: 'fixe' }] };
     assert.equal(dueInvoiceLines(propre, [], '2026-01-01').lines[2].total, 1000);
+});
+
+test('mode de révision de la prestation : contrat (même avec une règle ancienne), propre, prix ferme', () => {
+    const contrat = [{ activityId: 'p2', revisionRuleId: 'rc', initialIndexValues: [] }];
+    assert.equal(reglageRevision({ activityId: 'p2' }, contrat)?.source, 'contrat');
+    assert.equal(reglageRevision({ activityId: 'p2', revisionRuleId: 'rp' }, contrat)?.revisionRuleId, 'rp');
+    assert.equal(reglageRevision({ activityId: 'p2', revisionRuleId: 'rp', revisionMode: 'contrat' }, contrat)?.revisionRuleId, 'rc');
+    assert.equal(reglageRevision({ activityId: 'p2', revisionRuleId: 'rp', revisionMode: 'propre' }, contrat)?.source, 'prestation');
+    assert.equal(reglageRevision({ activityId: 'p2', revisionMode: 'ferme' }, contrat), null);
+    assert.equal(reglageRevision({ activityId: 'p3' }, contrat), null);
+});
+
+test('présentation en clair : formule, indice retenu, calendrier', () => {
+    const ix = [{ id: 'i', code: 'ICHT-TS' }, { id: 'f', code: 'FSD2' }];
+    const p2: RevisionRule = { id: 'r', code: 'P2-ICHT', name: '', type: 'PONDERE_A_B', nbMonths: 1, lagMonths: 1, paramA: 0.15, paramB: 0.85, decimals: 3, rounding: 'up', indices: [{ indexId: 'i', coefficient: 1 }] };
+    assert.equal(formuleEnClair(p2, ix), 'Prix = Prix₀ × (0,15 + 0,85 × ICHT-TS / ICHT-TS₀)');
+    assert.equal(formuleEnClair({ ...p2, type: 'PONDERE_SIMPLE', indices: [{ indexId: 'i', coefficient: 0.6 }, { indexId: 'f', coefficient: 0.4 }] }, ix), 'Prix = Prix₀ × (0,6 × ICHT-TS / ICHT-TS₀ + 0,4 × FSD2 / FSD2₀)');
+    assert.equal(formuleEnClair({ ...p2, type: 'FIXE' }, ix), 'Prix ferme : le prix ne varie pas.');
+    assert.equal(indiceEnClair(p2, '01-01'), 'Indice du mois qui précède la révision (décembre) ; coefficient arrondi à 3 décimales, au supérieur.');
+    assert.equal(indiceEnClair({ ...p2, lagMonths: 0, rounding: undefined }, '01-01'), 'Indice du mois de la révision (janvier) ; coefficient arrondi à 3 décimales.');
+    assert.equal(indiceEnClair({ ...p2, nbMonths: 3 }, '07-01'), 'Moyenne des 3 mois finissant le mois qui précède la révision (jusqu\'à juin) ; coefficient arrondi à 3 décimales, au supérieur.');
+    assert.equal(calendrierEnClair({ revisionAnchor: '01-01' }, '2023-07-01'), 'Révisé chaque 01/01, première révision le 01/01/2024 (prix de base avant).');
+    assert.equal(calendrierEnClair({ revisionAnchor: '01/01', revisionFromStart: true }, '2023-07-01'), 'Révisé chaque 01/01, dès le début du contrat.');
+    assert.equal(calendrierEnClair({ revisionMonths: 6 }, '2025-07-01'), 'Révisé tous les 6 mois à partir du 01/07, première révision le 01/01/2026 (prix de base avant).');
+});
+
+test('indice retenu : valeur du mois (dernière connue si absente) ou dernier indice publié (à la révision ou à la facture)', () => {
+    const bt: Index[] = [{ id: 'bt', code: 'BT40', label: '', unit: '', active: true, publicationDelayDays: 75 }];
+    // BT40 réel : oct. 2025 → janv. 2026 ; janvier publié le 15/04/2026 (date connue), les autres estimés (fin de mois + 75 j).
+    const v: IndexValue[] = [
+        { id: 'a', indexId: 'bt', period: '2025-10', value: 130.0 }, { id: 'b', indexId: 'bt', period: '2025-11', value: 130.4 },
+        { id: 'c', indexId: 'bt', period: '2025-12', value: 130.1 }, { id: 'd', indexId: 'bt', period: '2026-01', value: 131.6, publicationDate: '2026-04-15' },
+    ];
+    const r: RevisionRule = { id: 'p3', code: 'P3', name: '', type: 'PONDERE_A_B', nbMonths: 1, lagMonths: 0, paramA: 0.15, paramB: 0.85, decimals: 6, indices: [{ indexId: 'bt', coefficient: 1 }] };
+    const cfg = (rule: RevisionRule): RevisionConfig => ({ rule, base: [{ indexId: 'bt', value: 124.6, period: '2023-01' }], months: 12, anchor: '2024-01-01', start: '2023-07-01', fromStart: false });
+    const periode = (rule: RevisionRule, date: string, jour?: string) => (revisionAt(cfg(rule), date, bt, v, jour) as { indices: { periods: string[] }[] }).indices?.[0].periods[0] ?? (revisionAt(cfg(rule), date, bt, v, jour) as { error: string }).error;
+    // Valeur du mois : janvier 2026 (décalage 0).
+    assert.equal(periode(r, '2026-01-01'), '2026-01');
+    // Février absent : bloquant, sauf « dernière valeur connue » (janvier).
+    assert.match(periode(r, '2026-02-01'), /BT40 sans valeur pour 2026-02/);
+    assert.equal(periode({ ...r, missingValue: 'derniere-connue' }, '2026-02-01'), '2026-01');
+    // Dernier publié au 01/01/2026 : octobre (estimé publié le 14/01) non, septembre absent → aucune ; au 20/01 : octobre.
+    const pub: RevisionRule = { ...r, indexSelection: 'publication' };
+    assert.match(periode(pub, '2026-01-01'), /aucune valeur publiée au 01\/01\/2026/);
+    assert.equal(periode(pub, '2026-01-20'), '2025-10');
+    // À la date de facturation (facture du 20/04/2026 pour la révision du 01/01) : janvier, publié le 15/04.
+    assert.equal(periode({ ...pub, publicationReference: 'facturation' }, '2026-01-01', '2026-04-20'), '2026-01');
+    assert.equal(periode({ ...pub, publicationReference: 'facturation' }, '2026-01-01', '2026-04-10'), '2025-12');
+    // Sans date ni délai de publication : message explicite.
+    const sansDelai = revisionAt(cfg(pub), '2026-03-01', [{ ...bt[0], publicationDelayDays: undefined }], v.slice(0, 3)) as { error: string };
+    assert.match(sansDelai.error, /dates de publication inconnues : renseignez le délai de publication/);
+    assert.equal(indiceEnClair({ ...pub, publicationReference: 'facturation' }), 'Dernier indice publié à la date de la facture (la première après la révision) ; coefficient arrondi à 6 décimales.');
+    assert.equal(datePublicationValeur({ period: '2025-12' }, { publicationDelayDays: 75 }), '2026-03-16');
 });

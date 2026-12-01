@@ -119,6 +119,11 @@ test('I0 par code et mois (valeur lue dans les indices paramétrés) ; révision
     // → 0,15 + 0,85 × (0,6 × 1,2367 + 0,4 × 1,10) = 1,1547.
     assert.equal(revisee?.revision?.coefficient, 1.1547);
     assert.equal(revisee?.total, 1154.7);
+    // « ferme » sur la prestation : plus de révision, même si le contrat est révisé.
+    const f = await applyImport('services', [HEADER, ['SIT-05502', 'P2R', '2025-07-01', '4000', '', 'ferme', '', '']], { by: 'admin@example.com' });
+    assert.deepEqual([f.updated, f.errors.length], [1, 0], JSON.stringify(f.errors));
+    const ferme = await prepareContractInvoice('rv-k2', '2026-01-01', { isProforma: true, until: '2026-01-01' });
+    assert.equal(ferme.invoice.lineItems.find(l => l.periodStartDate === '2026-01-01')?.total, 1000);
     // Erreurs de saisie de la colonne.
     const mauvais = await planImport('contracts', [['Réf. externe', 'Révisions'], ['RV-K2', 'P9 = P2-REV, ICHTR@2025-01 | P2R = P2-REV, ICHTR@2025-01, 31/02']]);
     assert.match(mauvais.items[0].messages.join(' '), /activité « P9 » inconnue.*indices de base manquants pour la règle P2-REV \(FSD2R\).*date anniversaire « 31\/02 » invalide/);

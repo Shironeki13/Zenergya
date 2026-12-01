@@ -33,7 +33,9 @@ import {
     enVigueur, libellePrestation, manquesPrestation, montantSite, type OngletSite, type PointAFaire, type SiteModifiable,
 } from '@/components/sites/fiche-site';
 import { updateSite, createService, updateService, deleteService, createMeter, updateMeter, deleteMeter, getInvoicesByContract } from '@/services/firestore';
-import type { Site, Contract, Service, Meter, MeterReading, Invoice, RevisionRule, Activity, Term, Schedule, PricingRule, ServiceType, ServiceInitialIndexValue, Index, IndexValue, ServiceBillingLine, BillingLineType } from '@/lib/types';
+import type { Site, Contract, Service, Meter, MeterReading, Invoice, RevisionRule, Activity, Term, Schedule, PricingRule, ServiceType, ServiceInitialIndexValue, Index, IndexValue, ServiceBillingLine, BillingLineType, RevisionMode } from '@/lib/types';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { ReglageRevision, manquesReglage, versSaisie as revisionSaisie } from '@/components/revisions/reglage-revision';
 import { MeterReadingsDialog } from '@/components/meter-readings-dialog';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
@@ -43,7 +45,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { calculateIndexValue } from '@/lib/calculations';
-import { parseAnchor, reglageRevision, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce } from '@/lib/billing/revision';
+import { calendrierEnClair, formuleEnClair, parseAnchor, reglageRevision, revisionAt, revisionConfig, revisionDatesWithin, revisionInForce } from '@/lib/billing/revision';
 import { InterestManager } from '@/components/interest-manager';
 import { HORS_SAISON, METHODES_PRORATA, REPARTITIONS_COMPTEUR, type HorsSaison, type MethodeProrata, type RepartitionCompteur, type SourceCoefGestion } from '@/lib/billing/p1-compteur';
 import { SettlementManager } from '@/components/settlement-manager';
@@ -88,6 +90,7 @@ export default function SiteDetailsPage() {
     const [revisionMonths, setRevisionMonths] = useState<string>('12');
     const [revisionAnchor, setRevisionAnchor] = useState<string>('');
     const [revisionFromStart, setRevisionFromStart] = useState<boolean>(false);
+    const [revisionMode, setRevisionMode] = useState<RevisionMode>('contrat');
     const [p1Mode, setP1Mode] = useState<'forfait' | 'acompte' | 'releve' | 'dju'>('forfait');
     const [refacFrais, setRefacFrais] = useState('');
     const [p1PrixSource, setP1PrixSource] = useState<'p1' | 'prestation'>('p1');
@@ -264,6 +267,7 @@ export default function SiteDetailsPage() {
         setMoleculePrice(0);
         setIsFixedPrice(false);
         setServiceIndices([]);
+        setRevisionMode('contrat');
 
         setReferenceNb(0);
         setReferenceDju(0);
@@ -342,8 +346,9 @@ export default function SiteDetailsPage() {
         setPricingRuleId(service.pricingRuleId || '');
         setRevisionRuleId(service.revisionRuleId || '');
         setRevisionMonths(String(service.revisionMonths ?? 12));
-        setRevisionAnchor(service.revisionAnchor ?? '');
+        setRevisionAnchor(revisionSaisie(service).anniversaire);
         setRevisionFromStart(!!service.revisionFromStart);
+        setRevisionMode(service.revisionMode ?? (service.revisionRuleId ? 'propre' : 'contrat'));
         setP1Mode(service.p1Mode ?? 'forfait');
         setRefacFrais(service.refacFrais ? String(service.refacFrais) : '');
         setP1PrixSource(service.p1PrixSource ?? 'p1');
@@ -399,6 +404,10 @@ export default function SiteDetailsPage() {
             toast({ title: "Erreur", description: "Aucun contrat associé à ce site.", variant: "destructive" });
             return;
         }
+        if (revisionMode === 'propre') {
+            const manques = manquesReglage({ revisionRuleId, initialIndexValues: serviceIndices, revisionMonths: Number(revisionMonths) || 12, anniversaire: revisionAnchor, revisionFromStart }, revisionRules, id => indices.find(i => i.id === id)?.code ?? id);
+            if (manques.length) { toast({ title: 'Révision propre incomplète', description: `À compléter : ${manques.join(', ')}.`, variant: 'destructive' }); return; }
+        }
         if (!selectedActivityId) {
             toast({ title: "Erreur", description: "Veuillez sélectionner une activité.", variant: "destructive" });
             return;
@@ -412,7 +421,8 @@ export default function SiteDetailsPage() {
             billingTermId,
             scheduleId,
             pricingRuleId,
-            revisionRuleId,
+            revisionMode,
+            revisionRuleId: revisionMode === 'propre' ? revisionRuleId : '',
             // Abonnement et refacturation : toujours au forfait (pas d'acompte, de compteur ni de DJU).
             ...(selectedType === 'P1' && { p1Mode: p1Type === 'ABONNEMENT' || p1Type === 'REFACTURATION' ? 'forfait' as const : p1Mode }),
             ...(selectedType === 'P1' && p1Mode === 'releve' && {
@@ -420,7 +430,7 @@ export default function SiteDetailsPage() {
                 ...(p1CoefGestion === 'prestation' && Number(coefficientPrix.replace(',', '.')) > 0 ? { coefficientPrix: Number(coefficientPrix.replace(',', '.')) } : {}),
             }),
             // Calendrier de révision (lib/billing/revision) : seulement avec une règle ; sans règle, prix ferme.
-            ...(revisionRuleId ? {
+            ...(revisionMode === 'propre' && revisionRuleId ? {
                 revisionMonths: Number(revisionMonths) || 12,
                 ...(parseAnchor(revisionAnchor) ? { revisionAnchor: parseAnchor(revisionAnchor)! } : {}),
                 revisionFromStart,
@@ -444,7 +454,7 @@ export default function SiteDetailsPage() {
             comment,
             moleculePrice: selectedType === 'P1' && isFixedPrice ? Number(moleculePrice) : undefined,
             isFixedPrice: selectedType === 'P1' ? isFixedPrice : undefined,
-            initialIndexValues: serviceIndices,
+            initialIndexValues: revisionMode === 'propre' ? serviceIndices : [],
 
             // Interest Params
             // Références P1 : saisies dans le paramétrage P1 daté ; l'ancienne saisie de la prestation est conservée telle quelle.
@@ -1755,185 +1765,35 @@ export default function SiteDetailsPage() {
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <div className="space-y-2">
-                                <Label>Formule de révision</Label>
-                                <Select value={revisionRuleId} onValueChange={setRevisionRuleId}>
-                                    <SelectTrigger><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                                    <SelectContent>
-                                        {revisionRules
-                                            .filter(r => {
-                                                // If rule has specific activity, it must match selected activity
-                                                if (r.activityId && r.activityId !== selectedActivityId) return false;
-                                                // If rule has specific P1 type, it must match selected P1 type (only if we are in P1 mode)
-                                                if (selectedType === 'P1' && r.p1Type && r.p1Type !== p1Type) return false;
-                                                return true;
-                                            })
-                                            .map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                                {(() => {
-                                    // Sans règle propre : révision de l'activité sur le contrat, héritée.
-                                    const h = !revisionRuleId ? contract?.revisions?.find(x => x.activityId === selectedActivityId) : undefined;
-                                    const rg = h ? revisionRules.find(r => r.id === h.revisionRuleId) : undefined;
-                                    return h ? (
-                                        <p className="text-xs text-muted-foreground">
-                                            Héritée du contrat : {rg?.code ?? '—'} ({h.initialIndexValues.map(b => `${indices.find(i => i.id === b.indexId)?.code ?? b.indexId} ${b.period} = ${b.value}`).join(' ; ')}). Choisir une règle ici la remplace pour cette prestation.
-                                        </p>
-                                    ) : null;
-                                })()}
-                            </div>
                         </div>
 
-                        {revisionRuleId && (
-                            <div className="grid grid-cols-3 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Révision tous les</Label>
-                                    <Select value={revisionMonths} onValueChange={setRevisionMonths}>
-                                        <SelectTrigger><SelectValue /></SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="12">12 mois</SelectItem>
-                                            <SelectItem value="6">6 mois</SelectItem>
-                                            <SelectItem value="3">3 mois</SelectItem>
-                                            <SelectItem value="1">mois</SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                        {/* Révision : celle du contrat pour l'activité (défaut), une révision propre, ou prix ferme. */}
+                        {(() => {
+                            const duContrat = contract?.revisions?.find(x => x.activityId === selectedActivityId);
+                            const rg = duContrat ? revisionRules.find(r => r.id === duContrat.revisionRuleId) : undefined;
+                            const option = (v: RevisionMode, titre: string, detail: string) => (
+                                <Label key={v} className="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-sm font-normal">
+                                    <RadioGroupItem value={v} className="mt-0.5" />
+                                    <span><span className="font-medium">{titre}</span><span className="block text-xs text-muted-foreground">{detail}</span></span>
+                                </Label>
+                            );
+                            return (
+                                <div className="space-y-3 rounded-md border p-3">
+                                    <Label>Révision du prix</Label>
+                                    <RadioGroup value={revisionMode} onValueChange={v => setRevisionMode(v as RevisionMode)} className="grid gap-2 md:grid-cols-3">
+                                        {option('contrat', 'Comme le contrat', rg ? `${formuleEnClair(rg, indices)} — ${calendrierEnClair(duContrat!, toDay(contract?.startDate))}` : 'Le contrat ne révise pas cette activité : prix ferme.')}
+                                        {option('propre', 'Révision propre', 'Règle et indices de base de cette prestation, à la place de ceux du contrat.')}
+                                        {option('ferme', 'Prix ferme', 'Pas de révision pour cette prestation, même si le contrat est révisé.')}
+                                    </RadioGroup>
+                                    {revisionMode === 'propre' && (
+                                        <ReglageRevision
+                                            value={{ revisionRuleId, initialIndexValues: serviceIndices, revisionMonths: Number(revisionMonths) || 12, anniversaire: revisionAnchor, revisionFromStart }}
+                                            onChange={r => { setRevisionRuleId(r.revisionRuleId); setServiceIndices(r.initialIndexValues); setRevisionMonths(String(r.revisionMonths)); setRevisionAnchor(r.anniversaire); setRevisionFromStart(r.revisionFromStart); }}
+                                            contractStart={toDay(contract?.startDate)} activityId={selectedActivityId} />
+                                    )}
                                 </div>
-                                <div className="space-y-2">
-                                    <Label>Date anniversaire (JJ/MM)</Label>
-                                    <Input value={revisionAnchor} onChange={e => setRevisionAnchor(e.target.value)} placeholder="début du contrat" />
-                                    {revisionAnchor && !parseAnchor(revisionAnchor) && <p className="text-xs text-destructive">Format JJ/MM attendu.</p>}
-                                </div>
-                                <div className="flex items-end gap-2 pb-2">
-                                    <Checkbox id="revFromStart" checked={revisionFromStart} onCheckedChange={v => setRevisionFromStart(!!v)} />
-                                    <Label htmlFor="revFromStart" className="text-sm">Révisé dès le début du contrat</Label>
-                                </div>
-                                <p className="col-span-3 text-xs text-muted-foreground">
-                                    Indices des mois précédant chaque date de révision (selon la règle) ; sans « dès le début », prix de base jusqu'à la première révision.
-                                </p>
-                            </div>
-                        )}
-
-                        <div className="space-y-2">
-                            <div className="flex justify-between items-center">
-                                <Label>Valeurs initiales des indices (I0)</Label>
-                                {!openCombobox ? (
-                                    <Button variant="outline" className="w-[250px] justify-between h-8 text-xs" onClick={() => setOpenCombobox(true)}>
-                                        Ajouter un indice...
-                                        <Plus className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                                    </Button>
-                                ) : (
-                                    <div className="w-[250px] border rounded-md shadow-sm bg-popover text-popover-foreground animate-in fade-in-0 zoom-in-95">
-                                        <Command
-                                            className="h-auto"
-                                            filter={(value, search) => {
-                                                if (value.toLowerCase().includes(search.toLowerCase())) return 1;
-                                                return 0;
-                                            }}
-                                        >
-                                            <div className="flex items-center border-b px-3">
-                                                <CommandInput placeholder="Rechercher..." autoFocus className="flex h-9 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50" />
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 ml-1" onClick={() => setOpenCombobox(false)}>
-                                                    <X className="h-3 w-3" />
-                                                </Button>
-                                            </div>
-                                            <CommandList className="max-h-[200px] overflow-y-auto">
-                                                <CommandEmpty>Aucun indice trouvé.</CommandEmpty>
-                                                <CommandGroup>
-                                                    {sortedIndices.filter(i => !serviceIndices.find(si => si.indexId === i.id)).map((index) => (
-                                                        <CommandItem
-                                                            key={index.id}
-                                                            value={`${index.code} ${index.label}`}
-                                                            onSelect={() => {
-                                                                handleAddServiceIndex(index.id);
-                                                                setOpenCombobox(false);
-                                                            }}
-                                                        >
-                                                            {index.code} - {index.label}
-                                                        </CommandItem>
-                                                    ))}
-                                                </CommandGroup>
-                                            </CommandList>
-                                        </Command>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="border rounded-md p-2 space-y-2 max-h-[200px] overflow-y-auto bg-muted/20">
-                                {serviceIndices.map(si => {
-                                    const idx = indices.find(i => i.id === si.indexId);
-
-                                    // Generate virtual values for calculated indices
-                                    let virtualValues: any[] = [];
-                                    if (idx?.type === 'calculated' && idx.formula) {
-                                        const periods = Array.from(new Set(indexValues.map(v => v.period))).sort().reverse();
-                                        virtualValues = periods.map(period => {
-                                            const val = calculateIndexValue(idx.formula!, period, indices, indexValues, idx.decimals);
-                                            if (val !== null) {
-                                                return {
-                                                    id: `calc-${period}`,
-                                                    indexId: idx.id,
-                                                    period,
-                                                    value: val,
-                                                    source: 'Calculé'
-                                                };
-                                            }
-                                            return null;
-                                        }).filter(v => v !== null);
-                                    }
-
-                                    const relevantValues = [
-                                        ...indexValues.filter(iv => iv.indexId === si.indexId),
-                                        ...virtualValues
-                                    ].sort((a, b) => b.period.localeCompare(a.period)); // Sort by period desc
-
-                                    return (
-                                        <div key={si.indexId} className="flex items-center gap-2 text-sm">
-                                            <div className="w-1/3 font-medium truncate" title={idx?.label}>
-                                                {idx?.code}
-                                            </div>
-                                            <div className="flex-1">
-                                                {relevantValues.length > 0 ? (
-                                                    <Select value={si.valueId || relevantValues.find(v => v.period === si.period && v.value === si.value)?.id || ''} onValueChange={(val) => handleServiceIndexValueChange(si.indexId, val)}>
-                                                        <SelectTrigger className="h-8">
-                                                            <SelectValue placeholder="Sélectionner une valeur" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {relevantValues.map(iv => (
-                                                                <SelectItem key={iv.id} value={iv.id}>
-                                                                    {iv.period} : {iv.value}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                ) : (
-                                                    <div className="flex gap-2">
-                                                        <Input
-                                                            placeholder="Période (AAAA-MM)"
-                                                            className="h-8 w-32"
-                                                            value={si.period || ''}
-                                                            onChange={(e) => handleManualServiceIndexChange(si.indexId, 'period', e.target.value)}
-                                                        />
-                                                        <Input
-                                                            type="number"
-                                                            step="any"
-                                                            placeholder="Valeur"
-                                                            className="h-8 w-24"
-                                                            value={si.value || ''}
-                                                            onChange={(e) => handleManualServiceIndexChange(si.indexId, 'value', e.target.value)}
-                                                        />
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => handleRemoveServiceIndex(si.indexId)}>
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    );
-                                })}
-                                {serviceIndices.length === 0 && (
-                                    <p className="text-xs text-muted-foreground text-center py-2">Aucun indice configuré.</p>
-                                )}
-                            </div>
-                        </div>
+                            );
+                        })()}
 
                         {selectedType === 'P1' && (
                             <div className="space-y-2">

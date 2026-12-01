@@ -1,75 +1,47 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Pencil, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { PastilleActivite } from '@/components/ui/pastilles';
-import { useCollections, useData } from '@/context/data-context';
+import { ReglageRevision, manquesReglage, versEnregistrement, versSaisie, type ReglageSaisi } from '@/components/revisions/reglage-revision';
+import { useData } from '@/context/data-context';
 import { useToast } from '@/hooks/use-toast';
-import { parseAnchor } from '@/lib/billing/revision';
-import type { Activity, Contract, ContractRevision, ServiceInitialIndexValue } from '@/lib/types';
+import { calendrierEnClair, formuleEnClair } from '@/lib/billing/revision';
+import { toDay } from '@/lib/services/site-amounts';
+import type { Activity, Contract, ContractRevision } from '@/lib/types';
 import { updateContract } from '@/services/firestore';
 
-const AUCUNE = '__aucune__';
 const nombre = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 4 }).replace(/[  ]/g, ' ');
 const mois = (p: string) => { const [a, m] = p.split('-'); return `${m}/${a}`; };
-const anniversaire = (mmjj?: string) => (mmjj ? `${mmjj.slice(3)}/${mmjj.slice(0, 2)}` : '');
 
 /**
- * Révision des prix du contrat, par activité : règle, indices de base choisis parmi les valeurs des indices paramétrés
- * (la valeur est reprise du paramétrage), date anniversaire et périodicité. Les prestations de l'activité qui n'ont pas
- * leur propre règle en héritent.
+ * Révision des prix du contrat, par activité : héritée par les prestations de l'activité (sauf celles qui ont leur
+ * propre révision ou sont à prix ferme). Saisie commune avec la prestation (components/revisions/reglage-revision).
  */
 export function RevisionContrat({ contract, activities, onChange }: { contract: Contract; activities: Activity[]; onChange: (revisions: ContractRevision[]) => void }) {
-    const { revisionRules, indices, indexValues } = useData();
-    const pret = useCollections('indexValues');
+    const { revisionRules, indices } = useData();
     const { toast } = useToast();
-    const [edition, setEdition] = useState<{ activity: Activity; draft: ContractRevision; anniv: string } | null>(null);
+    const [edition, setEdition] = useState<{ activity: Activity; revise: boolean; reglage: ReglageSaisi } | null>(null);
     const [enCours, setEnCours] = useState(false);
     const revisions = contract.revisions ?? [];
-    const valeursDe = useMemo(() => {
-        const m = new Map<string, { id: string; period: string; value: number }[]>();
-        for (const v of indexValues) m.set(v.indexId, [...(m.get(v.indexId) ?? []), v]);
-        for (const l of m.values()) l.sort((a, b) => b.period.localeCompare(a.period));
-        return m;
-    }, [indexValues]);
-    const code = (indexId: string) => indices.find(i => i.id === indexId)?.code ?? indexId;
-
-    const ouvrir = (activity: Activity) => {
-        const r = revisions.find(x => x.activityId === activity.id);
-        setEdition({ activity, draft: r ? { ...r, initialIndexValues: [...r.initialIndexValues] } : { activityId: activity.id, revisionRuleId: '', initialIndexValues: [], revisionMonths: 12 }, anniv: anniversaire(r?.revisionAnchor) });
-    };
-    const regle = edition ? revisionRules.find(r => r.id === edition.draft.revisionRuleId) : undefined;
-    const choisirRegle = (id: string) => setEdition(e => e && {
-        ...e, draft: { ...e.draft, revisionRuleId: id === AUCUNE ? '' : id, initialIndexValues: id === AUCUNE ? [] : (revisionRules.find(r => r.id === id)?.indices ?? []).map(ri => e.draft.initialIndexValues.find(b => b.indexId === ri.indexId)).filter((b): b is ServiceInitialIndexValue => !!b) },
-    });
-    const choisirBase = (indexId: string, valueId: string) => setEdition(e => {
-        if (!e) return e;
-        const v = (valeursDe.get(indexId) ?? []).find(x => x.id === valueId);
-        if (!v) return e;
-        const autres = e.draft.initialIndexValues.filter(b => b.indexId !== indexId);
-        return { ...e, draft: { ...e.draft, initialIndexValues: [...autres, { indexId, valueId: v.id, value: v.value, period: v.period }] } };
-    });
-    const anchor = edition?.anniv ? parseAnchor(edition.anniv) : null;
-    const manquants = regle && regle.type !== 'FIXE' ? regle.indices.filter(ri => !edition!.draft.initialIndexValues.some(b => b.indexId === ri.indexId)) : [];
-    const valide = !!edition && (!edition.draft.revisionRuleId || (!!regle && manquants.length === 0 && (!edition.anniv || !!anchor)));
+    const contractStart = toDay(contract.startDate);
+    const code = (id: string) => indices.find(i => i.id === id)?.code ?? id;
+    const manques = edition?.revise ? manquesReglage(edition.reglage, revisionRules, code) : [];
 
     const enregistrer = async () => {
-        if (!edition || !valide) return;
-        const { revisionAnchor: _a, ...sansAnniv } = edition.draft;
-        const r: ContractRevision = { ...sansAnniv, ...(anchor && { revisionAnchor: anchor }) };
-        const suivantes = [...revisions.filter(x => x.activityId !== edition.activity.id), ...(r.revisionRuleId ? [r] : [])];
+        if (!edition || manques.length) return;
+        const r: ContractRevision | null = edition.revise ? { activityId: edition.activity.id, ...versEnregistrement(edition.reglage, revisionRules) } : null;
+        const suivantes = [...revisions.filter(x => x.activityId !== edition.activity.id), ...(r ? [r] : [])];
         setEnCours(true);
         try {
             await updateContract(contract.id, { revisions: suivantes });
             onChange(suivantes);
             setEdition(null);
-            toast({ title: 'Révision enregistrée', description: `${edition.activity.code} : ${r.revisionRuleId ? 'les prestations sans règle propre en héritent' : 'prix ferme'} (prochaines factures).` });
+            toast({ title: 'Révision enregistrée', description: `${edition.activity.code} : ${r ? 'appliquée aux prestations qui suivent la révision du contrat' : 'prix ferme'} (prochaines factures).` });
         } catch (e) {
             toast({ title: 'Erreur', description: e instanceof Error ? e.message : 'Enregistrement impossible.', variant: 'destructive' });
         } finally { setEnCours(false); }
@@ -79,7 +51,7 @@ export function RevisionContrat({ contract, activities, onChange }: { contract: 
         <section>
             <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><TrendingUp className="h-4 w-4" />Révision des prix</h3>
             {activities.length === 0 ? <p className="text-sm text-muted-foreground">Aucune activité sur le contrat.</p> : (
-                <ul className="space-y-1.5 text-sm">
+                <ul className="space-y-2 text-sm">
                     {activities.map(a => {
                         const r = revisions.find(x => x.activityId === a.id);
                         const rg = r ? revisionRules.find(x => x.id === r.revisionRuleId) : undefined;
@@ -89,16 +61,15 @@ export function RevisionContrat({ contract, activities, onChange }: { contract: 
                                 <div className="min-w-0 flex-1">
                                     {r ? (
                                         <>
-                                            <span className="font-medium">{rg?.code ?? 'Règle introuvable'}</span>
-                                            <span className="text-muted-foreground">{rg?.name ? ` — ${rg.name}` : ''}</span>
+                                            <span className="font-medium">{rg ? formuleEnClair(rg, indices) : 'Règle introuvable'}</span>
                                             <div className="text-xs text-muted-foreground">
-                                                {r.initialIndexValues.map(b => `${code(b.indexId)} ${mois(b.period)} = ${nombre(b.value)}`).join(' ; ') || 'indices de base à choisir'}
-                                                {` · révision ${r.revisionAnchor ? `au ${anniversaire(r.revisionAnchor)}` : 'à la date anniversaire du contrat'}, tous les ${r.revisionMonths ?? 12} mois${r.revisionFromStart ? ', dès le début' : ''}`}
+                                                {rg?.code} · base {r.initialIndexValues.map(b => `${code(b.indexId)} ${mois(b.period)} = ${nombre(b.value)}`).join(' ; ') || 'à choisir'}
+                                                {' · '}{calendrierEnClair(r, contractStart)}
                                             </div>
                                         </>
-                                    ) : <span className="text-muted-foreground">Prix ferme (sauf règle propre à une prestation)</span>}
+                                    ) : <span className="text-muted-foreground">Prix ferme</span>}
                                 </div>
-                                <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => ouvrir(a)} aria-label={`Révision ${a.code}`}><Pencil className="h-3.5 w-3.5" /></Button>
+                                <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setEdition({ activity: a, revise: !!r, reglage: versSaisie(r) })} aria-label={`Révision ${a.code}`}><Pencil className="h-3.5 w-3.5" /></Button>
                             </li>
                         );
                     })}
@@ -106,73 +77,24 @@ export function RevisionContrat({ contract, activities, onChange }: { contract: 
             )}
 
             <Dialog open={!!edition} onOpenChange={o => { if (!o) setEdition(null); }}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Révision {edition?.activity.code}</DialogTitle>
-                        <DialogDescription>Héritée par les prestations {edition?.activity.code} du contrat qui n&apos;ont pas leur propre règle. Les indices de base se choisissent parmi les valeurs paramétrées (Paramétrage › Indices).</DialogDescription>
+                        <DialogTitle>Révision des prix — {edition?.activity.code}</DialogTitle>
+                        <DialogDescription>S&apos;applique à toutes les prestations {edition?.activity.code} du contrat, sauf celles réglées autrement sur leur fiche (révision propre ou prix ferme).</DialogDescription>
                     </DialogHeader>
                     {edition && (
                         <div className="space-y-4">
-                            <div className="space-y-1.5">
-                                <Label>Règle de révision</Label>
-                                <Select value={edition.draft.revisionRuleId || AUCUNE} onValueChange={choisirRegle}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value={AUCUNE}>Aucune : prix ferme</SelectItem>
-                                        {revisionRules.map(r => <SelectItem key={r.id} value={r.id}>{r.code} — {r.name}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            {regle && regle.type !== 'FIXE' && (
-                                <div className="space-y-1.5">
-                                    <Label>Indices de base (I0)</Label>
-                                    {!pret && <p className="text-xs text-muted-foreground">Chargement des valeurs des indices…</p>}
-                                    {regle.indices.map(ri => {
-                                        const valeurs = valeursDe.get(ri.indexId) ?? [];
-                                        const choisi = edition.draft.initialIndexValues.find(b => b.indexId === ri.indexId);
-                                        // Valeur saisie hors paramétrage (import ancien format) : affichée telle quelle.
-                                        const horsListe = choisi && !valeurs.some(v => v.id === choisi.valueId);
-                                        return (
-                                            <div key={ri.indexId} className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-2">
-                                                <span className="truncate text-sm font-medium" title={indices.find(i => i.id === ri.indexId)?.label}>{code(ri.indexId)}</span>
-                                                <Select value={choisi?.valueId && !horsListe ? choisi.valueId : ''} onValueChange={v => choisirBase(ri.indexId, v)} disabled={!valeurs.length}>
-                                                    <SelectTrigger className="h-8"><SelectValue placeholder={horsListe ? `${mois(choisi!.period)} = ${nombre(choisi!.value)} (saisi)` : valeurs.length ? 'Mois de base…' : 'Aucune valeur paramétrée'} /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {valeurs.map(v => <SelectItem key={v.id} value={v.id}>{mois(v.period)} : {nombre(v.value)}</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                            {edition.draft.revisionRuleId && (
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="rc-anniv">Date anniversaire (JJ/MM)</Label>
-                                        <Input id="rc-anniv" placeholder="01/01" value={edition.anniv} onChange={e => setEdition(x => x && { ...x, anniv: e.target.value })} />
-                                        {edition.anniv && !anchor && <p className="text-xs text-destructive">Date invalide.</p>}
-                                        {!edition.anniv && <p className="text-xs text-muted-foreground">Vide : jour du début du contrat.</p>}
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label>Révision tous les</Label>
-                                        <Select value={String(edition.draft.revisionMonths ?? 12)} onValueChange={v => setEdition(x => x && { ...x, draft: { ...x.draft, revisionMonths: Number(v) } })}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                            <SelectContent>{[12, 6, 3, 1].map(n => <SelectItem key={n} value={String(n)}>{n} mois</SelectItem>)}</SelectContent>
-                                        </Select>
-                                    </div>
-                                    <label className="col-span-2 flex items-center gap-2 text-sm">
-                                        <Checkbox checked={!!edition.draft.revisionFromStart} onCheckedChange={v => setEdition(x => x && { ...x, draft: { ...x.draft, revisionFromStart: v === true } })} />
-                                        Révisé dès le début du contrat (sinon : prix de base jusqu&apos;à la première date anniversaire)
-                                    </label>
-                                </div>
-                            )}
-                            {manquants.length > 0 && <p className="text-xs text-destructive">Indice(s) de base à choisir : {manquants.map(m => code(m.indexId)).join(', ')}.</p>}
+                            <RadioGroup value={edition.revise ? 'revise' : 'ferme'} onValueChange={v => setEdition({ ...edition, revise: v === 'revise' })} className="grid grid-cols-2 gap-2">
+                                <Label className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm font-normal"><RadioGroupItem value="revise" />Prix révisé</Label>
+                                <Label className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm font-normal"><RadioGroupItem value="ferme" />Prix ferme</Label>
+                            </RadioGroup>
+                            {edition.revise && <ReglageRevision value={edition.reglage} onChange={reglage => setEdition({ ...edition, reglage })} contractStart={contractStart} activityId={edition.activity.id} />}
+                            {manques.length > 0 && <p className="text-xs text-destructive">À compléter : {manques.join(', ')}.</p>}
                         </div>
                     )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setEdition(null)}>Annuler</Button>
-                        <Button disabled={!valide || enCours} onClick={enregistrer}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</Button>
+                        <Button disabled={manques.length > 0 || enCours} onClick={enregistrer}>{enCours ? 'Enregistrement…' : 'Enregistrer'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

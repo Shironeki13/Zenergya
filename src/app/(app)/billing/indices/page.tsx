@@ -62,6 +62,7 @@ export default function IndicesPage() {
     const [indexType, setIndexType] = useState<'standard' | 'calculated'>('standard');
     const [indexFormula, setIndexFormula] = useState('');
     const [indexDecimals, setIndexDecimals] = useState(4);
+    const [indexDelai, setIndexDelai] = useState('');
 
     // Search state
     const [searchTerm, setSearchTerm] = useState('');
@@ -89,6 +90,7 @@ export default function IndicesPage() {
         setIndexType('standard');
         setIndexFormula('');
         setIndexDecimals(4);
+        setIndexDelai('');
         setEditingIndex(null);
     };
 
@@ -112,6 +114,7 @@ export default function IndicesPage() {
         setIndexType(index.type || 'standard');
         setIndexFormula(index.formula || '');
         setIndexDecimals(index.decimals ?? 4);
+        setIndexDelai(index.publicationDelayDays !== undefined && index.publicationDelayDays !== null ? String(index.publicationDelayDays) : '');
         setIsIndexDialogOpen(true);
     };
 
@@ -137,6 +140,8 @@ export default function IndicesPage() {
                 type: indexType,
                 formula: indexFormula,
                 decimals: indexDecimals,
+                // Délai habituel de publication (jours après la fin du mois) : vide = inconnu.
+                publicationDelayDays: indexDelai.trim() === '' ? null : Math.max(0, Math.round(Number(indexDelai))),
             };
 
             if (editingIndex) {
@@ -613,6 +618,13 @@ export default function IndicesPage() {
                                                         ))}
                                                     </SelectContent>
                                                 </Select>
+                                            </div>
+                                            <div className="grid grid-cols-4 items-center gap-4">
+                                                <Label htmlFor="delai" className="text-right">Délai de publication (jours)</Label>
+                                                <div className="col-span-3 space-y-1">
+                                                    <Input id="delai" type="number" min={0} max={365} placeholder="ex. 75" value={indexDelai} onChange={e => setIndexDelai(e.target.value)} />
+                                                    <p className="text-xs text-muted-foreground">Jours après la fin du mois de l&apos;indice : estime la date de publication des valeurs qui n&apos;en ont pas (règles « dernier indice publié »).</p>
+                                                </div>
                                             </div>
                                             {indexType === 'calculated' && (
                                                 <div className="grid grid-cols-4 items-center gap-4">

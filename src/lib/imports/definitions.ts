@@ -288,7 +288,7 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
                     { value: 'Biomasse', label: 'Biomasse', aliases: ['bois'] },
                 ],
             },
-            { key: 'revisionRule', label: 'Règle de révision', type: 'text', refList: 'revisionRules', example: '', help: 'Code de la règle (onglet Listes). Vide : prix ferme.' },
+            { key: 'revisionRule', label: 'Règle de révision', type: 'text', refList: 'revisionRules', example: '', help: 'Révision propre à la prestation : code de la règle (onglet Listes). « ferme » : prix ferme. Vide : révision du contrat pour l\'activité (prix ferme s\'il n\'en a pas).' },
             {
                 key: 'baseIndices', label: 'Indices de base', type: 'text', example: '', aliases: ['i0'],
                 help: 'Indices de base (I0) : CODE@AAAA-MM, séparés par « ; » (ex. ICHT-TS@2022-10; BT40_2010@2023-01) : valeur lue dans les indices paramétrés. '

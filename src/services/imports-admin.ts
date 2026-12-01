@@ -809,10 +809,16 @@ export function parseRevisionsContrat(text: string, ctx: Pick<Context, 'activiti
 /** Révision de la prestation : règle, indices de base (un par indice de la règle), calendrier. */
 function planRevision(ctx: Context, v: Record<string, CellValue>, data: Record<string, unknown>, existing: Doc<Service> | undefined, item: PlanItem) {
     let rule = existing?.revisionRuleId ? ctx.revisionRules.find(r => r.id === existing.revisionRuleId) : undefined;
+    if (v.revisionRule && /^(ferme|prix ferme|-)$/i.test(String(v.revisionRule).trim())) {
+        // Prix ferme, même si le contrat est révisé.
+        Object.assign(data, { revisionMode: 'ferme', revisionRuleId: '', initialIndexValues: [] });
+        return;
+    }
     if (v.revisionRule) {
         rule = ctx.revisionRules.find(r => norm(r.code) === norm(v.revisionRule) || norm(r.name) === norm(v.revisionRule));
         if (!rule) { item.messages.push(`Règle de révision « ${v.revisionRule} » inconnue.`); return; }
         data.revisionRuleId = rule.id;
+        data.revisionMode = 'propre';
     }
     let base = existing?.initialIndexValues ?? [];
     if (v.baseIndices) {

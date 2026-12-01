@@ -1006,6 +1006,8 @@ export type Index = {
     type?: 'standard' | 'calculated';
     formula?: string;
     decimals?: number;
+    /** Délai habituel de publication (jours après la fin du mois de l'indice) : estime la date de publication des valeurs qui n'en ont pas. */
+    publicationDelayDays?: number | null;
 }
 
 export type IndexValue = {
@@ -1052,6 +1054,15 @@ export type RevisionRule = {
     lagMonths?: number; // Décalage : indices des mois finissant N mois avant la révision (1 par défaut)
     decimals?: number; // Arrondi du coefficient (4 par défaut)
     rounding?: 'nearest' | 'up'; // Au plus proche (défaut) ou au supérieur (« arrondi au millième supérieur »)
+    /**
+     * Indice retenu : « periode » (défaut) = valeur du mois visé (mois de la révision moins le décalage) ;
+     * « publication » = dernier indice publié à la date de référence (selon sa date de publication).
+     */
+    indexSelection?: 'periode' | 'publication';
+    /** Mode « periode » : valeur du mois absente → bloquer (défaut) ou prendre la dernière valeur connue avant ce mois. */
+    missingValue?: 'bloquer' | 'derniere-connue';
+    /** Mode « publication » : indices publiés à la date de révision (défaut) ou à la date de facturation. */
+    publicationReference?: 'revision' | 'facturation';
 }
 
 export type ServiceType = 'P1' | 'P2' | 'P3';
@@ -1087,6 +1098,8 @@ export type Service = {
     revisionMonths?: number; // Révision tous les N mois (1, 3, 6, 12 ; 12 par défaut)
     revisionAnchor?: string; // Date anniversaire de révision « MM-JJ » (défaut : jour du début du contrat)
     revisionFromStart?: boolean; // Révisé dès le début du contrat (sinon prix de base jusqu'à la première révision)
+    /** Révision de la prestation : celle du contrat pour son activité (défaut), la sienne, ou prix ferme. */
+    revisionMode?: RevisionMode;
     /**
      * P1 : « acompte » = montant calculé (quantité annuelle × répartition du mois × prix révisé P1) ; « releve » (ECS) =
      * volume relevé chaque mois sur les compteurs ECS (index du mois − index précédent) × prix au m³ ; sinon forfait.
@@ -1159,6 +1172,8 @@ export type Service = {
     paymentTermDays?: number;        // Délai de règlement en jours (30, 45, 60, 90)
     conversionCoefficient?: number;  // Coefficient de conversion (ex: m³→MWh)
 }
+
+export type RevisionMode = 'contrat' | 'propre' | 'ferme';
 
 /** Révision d'une activité du contrat (règle, indices de base choisis dans les valeurs paramétrées, calendrier). */
 export type ContractRevision = {
