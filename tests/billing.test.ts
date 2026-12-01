@@ -50,11 +50,15 @@ test('série propre à chaque société, reprise après les numéros existants',
 test('un proforma ne consomme pas de numéro ; sa conversion en attribue un', async () => {
     const pro = await createInvoice(draft({ status: 'proforma' }), acme);
     assert.equal(pro.invoiceNumber, undefined);
+    // Référence propre au proforma, gardée après conversion (traçabilité).
+    const reference = (await adminDb.collection('invoices').doc(pro.id).get()).get('proformaNumber');
+    assert.match(reference, /^PRO-\d{6}-[2-9A-Z]{6}$/);
 
     const number = await convertProformaToInvoice(pro.id);
     assert.equal(number, `ACME-${yymm}-0021`);
     const snap = await adminDb.collection('invoices').doc(pro.id).get();
     assert.equal(snap.get('status'), 'due');
+    assert.equal(snap.get('proformaNumber'), reference);
 
     await assert.rejects(convertProformaToInvoice(pro.id), /n'est pas un proforma/);
 });

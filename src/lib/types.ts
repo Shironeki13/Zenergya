@@ -702,6 +702,7 @@ export type InvoiceQuoteLink = {
 export type Invoice = {
     id: string;
     invoiceNumber?: string; // Chronological invoice number, optional for proforma
+    proformaNumber?: string; // Référence du proforma (PRO-AAAAMM-XXXXXX), hors numérotation des factures
     contractId: string;
     clientId: string;
     clientName: string; // Denormalized

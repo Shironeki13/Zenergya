@@ -439,6 +439,47 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
         (acc[key] ||= []).push(item);
         return acc;
     }, {});
+    // Périodes facturées : une seule (case « Période »), ou plusieurs (ex. P2 sur l'année, P1 sur le trimestre) listées
+    // par période avec leurs activités, plutôt qu'une période englobante trompeuse.
+    const periodes = (() => {
+        const m = new Map<string, { cle: string; debut: string; fin: string; activites: string[] }>();
+        for (const l of data.lineItems) {
+            if (!l.periodStartDate || !l.periodEndDate) continue;
+            const cle = `${l.periodStartDate}|${l.periodEndDate}`;
+            const p = m.get(cle) ?? { cle, debut: l.periodStartDate, fin: l.periodEndDate, activites: [] };
+            if (l.activityCode && !p.activites.includes(l.activityCode)) p.activites.push(l.activityCode);
+            m.set(cle, p);
+        }
+        return [...m.values()].sort((a, b) => a.debut.localeCompare(b.debut) || a.fin.localeCompare(b.fin));
+    })();
+    // TVA ventilée : une prestation coupée en une ligne par taux s'affiche sur une seule ligne, le détail par taux dessous
+    // (les lignes enregistrées restent séparées : facture électronique, totaux de TVA).
+    const QUOTE_PART = / — quote-part (.+?) \(TVA [\d,.]+ %\)/;
+    type Rangee = { item: InvoiceLineItem; total: number; parts?: { rate: number; total: number; part?: string }[] };
+    const rangees = (items: InvoiceLineItem[]): Rangee[] => {
+        const groupes = new Map<string, InvoiceLineItem[]>();
+        const ordre: (string | InvoiceLineItem)[] = [];
+        for (const item of items) {
+            const cle = item.itemKey ?? (item.itemKeys?.length ? item.itemKeys.join('|') : undefined);
+            if (!cle || item.vatRate === undefined) { ordre.push(item); continue; }
+            const k = `${cle}§${item.description.replace(QUOTE_PART, '')}`;
+            const g = groupes.get(k);
+            // Deux lignes au même taux ne se fusionnent pas (ce ne serait plus une ventilation de TVA).
+            if (g && !g.some(x => x.vatRate === item.vatRate)) { g.push(item); continue; }
+            if (g) { ordre.push(item); continue; }
+            groupes.set(k, [item]); ordre.push(k);
+        }
+        return ordre.map(o => {
+            if (typeof o !== 'string') return { item: o, total: o.total };
+            const g = groupes.get(o)!;
+            if (g.length === 1) return { item: g[0], total: g[0].total };
+            const total = Math.round(g.reduce((t, x) => t + x.total, 0) * 100) / 100;
+            return {
+                item: { ...g[0], description: g[0].description.replace(QUOTE_PART, ''), unitPrice: total, total },
+                total, parts: g.map(x => ({ rate: x.vatRate!, total: x.total, part: QUOTE_PART.exec(x.description)?.[1] })),
+            };
+        });
+    };
     // Une prestation peut tenir sur plusieurs lignes (ventilation de TVA, plusieurs périodes) : on compte les prestations.
     const compte = (items: InvoiceLineItem[]) => {
         const cles = items.flatMap((x, i) => x.itemKeys?.length ? x.itemKeys : [x.itemKey ?? x.serviceId ?? `#${i}`]);
@@ -512,7 +553,14 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
                             <Text style={f.tuileValeur}>{formatDate(data.dueDate)}</Text>
                         </View>
                     )}
-                    {data.periodStartDate && data.periodEndDate && (
+                    {periodes.length > 1 ? (
+                        <View style={f.tuile}>
+                            <Text style={f.tuileLibelle}>PÉRIODES</Text>
+                            {periodes.length <= 3
+                                ? periodes.map(p => <Text key={p.cle} style={{ fontSize: 7.5, fontFamily: 'Helvetica-Bold' }}>{pdfTexte(`${p.activites.join(', ')} : ${formatDate(p.debut)} - ${formatDate(p.fin)}`)}</Text>)
+                                : <Text style={{ fontSize: 8, fontFamily: 'Helvetica-Bold' }}>{`${periodes.length} périodes : voir chaque ligne`}</Text>}
+                        </View>
+                    ) : data.periodStartDate && data.periodEndDate && (
                         <View style={f.tuile}>
                             <Text style={f.tuileLibelle}>PÉRIODE</Text>
                             <Text style={[f.tuileValeur, { fontSize: 9.5 }]}>{`${formatDate(data.periodStartDate)} - ${formatDate(data.periodEndDate)}`}</Text>
@@ -568,7 +616,7 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
                                 <Text style={f.groupeLibelle}>{compte(items)}</Text>
                                 <Text style={[f.groupeTotal, { color: ton.texte }]}>{formatEur(items.reduce((t, x) => t + x.total, 0))}</Text>
                             </View>
-                            {items.map((item, index) => {
+                            {rangees(items).map(({ item, parts }, index) => {
                                 const d = decoupe(item);
                                 const tonLigne = FAMILLE_PDF[familleActivite(item.activityCode || 'Autres')];
                                 return (
@@ -578,6 +626,9 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
                                                 ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Text style={[f.pastille, { color: tonLigne.texte, borderColor: tonLigne.trait, backgroundColor: '#ffffff', marginRight: 4 }]}>{pdfTexte(item.activityCode || '—')}</Text><Text style={f.principal}>{d.principal}</Text></View>
                                                 : <Text style={f.principal}>{d.principal}</Text>}
                                             {d.detail && <Text style={f.detail}>{d.detail}</Text>}
+                                            {parts && parts.map(x => (
+                                                <Text key={x.rate} style={f.detail}>{pdfTexte(`dont ${formatEur(x.total)} HT à ${pct(x.rate)}${x.part ? ` (quote-part ${x.part})` : ''}`)}</Text>
+                                            ))}
                                         </View>
                                         <Text style={f.colQty}>{String(item.quantity)}</Text>
                                         <Text style={f.colUnit}>{formatEur(item.unitPrice)}</Text>
@@ -601,7 +652,7 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
                             <>
                                 <Text style={f.section}>RÈGLEMENT</Text>
                                 {data.dueDate && <Text style={f.reglementFort}>{`${formatEur(montantFort)} avant le ${formatDate(data.dueDate)}`}</Text>}
-                                {data.number && <Text style={[f.attenue, { marginTop: 3 }]}>{`Merci de rappeler la référence ${data.number} avec votre règlement.`}</Text>}
+                                {data.number && kind !== 'proforma' && <Text style={[f.attenue, { marginTop: 3 }]}>{`Merci de rappeler la référence ${data.number} avec votre règlement.`}</Text>}
                             </>
                         )}
                     </View>

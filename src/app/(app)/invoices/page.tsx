@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import type { Tiers } from '@/lib/billing/adressage';
 import { interlocuteurPaiement, type RoleInterlocuteur } from '@/lib/billing/encours';
 import { listerTiersAction } from '@/lib/tiers/actions';
+import { referenceFacture } from '@/lib/billing/reference';
 
 /**
  * Liste des factures et proformas : recherche, filtres (statut, client, payeur, mois), tri, export ; sélection des factures
@@ -67,8 +68,8 @@ export default function InvoicesPage() {
 
   const colonnes: Colonne<Ligne>[] = useMemo(() => [
     {
-      id: 'numero', label: 'N° de facture', fixe: true, tri: r => r.invoiceNumber ?? '', exporter: r => r.invoiceNumber ?? 'Proforma',
-      cell: r => <span className="font-mono text-xs font-medium">{r.invoiceNumber || `Proforma ${r.id.substring(0, 6)}`}</span>,
+      id: 'numero', label: 'N° de facture', fixe: true, tri: r => r.invoiceNumber ?? r.proformaNumber ?? '', exporter: r => referenceFacture(r),
+      cell: r => <span className="font-mono text-xs font-medium">{referenceFacture(r)}</span>,
     },
     { id: 'client', label: 'Client', tri: r => r.clientName, exporter: r => r.clientName, cell: r => <span className="block max-w-[240px] truncate" title={r.clientName}>{r.clientName}</span> },
     {
@@ -103,7 +104,7 @@ export default function InvoicesPage() {
 
   const recherche = useMemo(() => ({
     placeholder: 'N° de facture, client, payeur, contrat…',
-    valeurs: (r: Ligne) => [r.invoiceNumber, r.clientName, r.payeur, r.contrat, r.id],
+    valeurs: (r: Ligne) => [r.invoiceNumber, r.proformaNumber, r.clientName, r.payeur, r.contrat, r.id],
   }), []);
 
   // Avoirs : la sélection ouvre l'écran d'émission (un avoir par facture).
@@ -175,7 +176,7 @@ export default function InvoicesPage() {
         actions={invoice => (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Actions pour ${invoice.invoiceNumber ?? 'le proforma'}`}><MoreHorizontal className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Actions pour ${referenceFacture(invoice)}`}><MoreHorizontal className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>Actions</DropdownMenuLabel>

@@ -5,6 +5,7 @@ import { dueDateFor, type PaymentTermLike } from '@/lib/billing/contract-billing
 import { toDay } from '@/lib/services/site-amounts';
 import { adminDb } from '@/lib/firebase-admin';
 import type { Activity, Client, Company, Contract, CreditNote, EInvoicingState, Index, IndexValue, Invoice, Site, Typology } from '@/lib/types';
+import { numeroProforma } from '@/lib/billing/proforma';
 import { canRecompute, canTransition, initialEInvoicingState, resolveEInvoicing, STATUS_LABELS } from '@/lib/einvoicing';
 
 /**
@@ -292,6 +293,8 @@ export async function createInvoice(data: NewInvoice, company: Company, guard?: 
     const doc = { ...toInvoiceDoc(data), companyId: company.id };
 
     if (data.status === 'proforma') {
+        // Référence propre au proforma, tirée au hasard : aucun compteur de facture consommé.
+        Object.assign(doc, { proformaNumber: numeroProforma() });
         if (!guard) {
             await ref.set(doc);
         } else {

@@ -544,7 +544,25 @@ export default function ContractDetailPage() {
 
                 <BlocInfos titre="La facturation" icone={<CreditCard className="h-4 w-4" />}>
                   <LigneInfo libelle="Périodicité">{sites[0]?.billingSchedule || contract.billingSchedule || <Vide texte="Non définie" />}</LigneInfo>
-                  <LigneInfo libelle="Présentation">{contract.invoicingType === 'global' ? 'Une facture globale, une ligne par activité' : `Une facture détaillée par site (${sites.length} site${sites.length > 1 ? 's' : ''})`}</LigneInfo>
+                  <LigneInfo libelle="Présentation">
+                    {/* Présentation des factures : modifiable à tout moment, s'applique aux factures suivantes. */}
+                    <Select value={contract.invoicingType === 'global' ? 'global' : 'multi-site'} onValueChange={async v => {
+                      try {
+                        await updateContract(contract.id, { invoicingType: v as Contract['invoicingType'] });
+                        setContract(k => (k ? { ...k, invoicingType: v as Contract['invoicingType'] } : k));
+                        await rechargerReferentiel(['contracts']);
+                        toast({ title: 'Présentation des factures modifiée', description: "Elle s'applique aux prochaines factures du contrat." });
+                      } catch (e) {
+                        toast({ title: 'Erreur', description: e instanceof Error ? e.message : 'Modification impossible.', variant: 'destructive' });
+                      }
+                    }}>
+                      <SelectTrigger className="h-8 w-full max-w-sm" aria-label="Présentation des factures"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="multi-site">{`Détaillée par site (${sites.length} site${sites.length > 1 ? 's' : ''})`}</SelectItem>
+                        <SelectItem value="global">Globale : une ligne par activité</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </LigneInfo>
                   <LigneInfo libelle="Conditions de paiement">{conditionsPaiement}</LigneInfo>
                   <div className="pt-1"><ResponsableFacturation contractId={contract.id} value={contract.billingManagerId} /></div>
                 </BlocInfos>

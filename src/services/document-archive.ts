@@ -118,7 +118,7 @@ async function load(kind: ArchivedKind, id: string): Promise<Loaded> {
             archivable: !isProforma,
             data: {
                 kind: isProforma ? 'proforma' : 'invoice',
-                number: invoice.invoiceNumber,
+                number: invoice.invoiceNumber ?? invoice.proformaNumber,
                 date: invoice.date,
                 dueDate: invoice.dueDate,
                 periodStartDate: invoice.periodStartDate,

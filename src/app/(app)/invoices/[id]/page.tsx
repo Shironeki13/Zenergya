@@ -23,6 +23,7 @@ import { EmissionAvoirs } from '@/components/billing/emission-avoirs';
 import { aAnnexeP1 } from '@/lib/billing/p1-annexe';
 import { Logo } from '@/components/logo';
 import { Separator } from '@/components/ui/separator';
+import { referenceFacture } from '@/lib/billing/reference';
 
 export default function InvoiceDetailPage() {
   const params = useParams();
@@ -209,7 +210,7 @@ export default function InvoiceDetailPage() {
           </div>
           <div className="text-right">
             <h1 className="text-2xl font-bold tracking-tight">{documentTitle}</h1>
-            <p className="text-muted-foreground">{invoice.invoiceNumber || invoice.id}</p>
+            <p className="text-muted-foreground">{referenceFacture(invoice)}</p>
             <Badge variant={getBadgeVariant(invoice.status)} className="mt-2 text-xs">
               {translateStatus(invoice.status).toUpperCase()}
             </Badge>
