@@ -1049,6 +1049,7 @@ export type RevisionRule = {
     p1Type?: string; // 'CHAUFFAGE', 'ECS', etc.
     lagMonths?: number; // Décalage : indices des mois finissant N mois avant la révision (1 par défaut)
     decimals?: number; // Arrondi du coefficient (4 par défaut)
+    rounding?: 'nearest' | 'up'; // Au plus proche (défaut) ou au supérieur (« arrondi au millième supérieur »)
 }
 
 export type ServiceType = 'P1' | 'P2' | 'P3';

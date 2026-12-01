@@ -422,6 +422,16 @@ function planContract(ctx: Context, row: ParsedRow, seen: Map<string, number>): 
     if (v.einvoicingAddress && !/^\d{9}(_[A-Za-z0-9.-]+){0,2}$/.test(String(v.einvoicingAddress))) {
         item.messages.push('Adresse de facturation électronique : SIREN, SIREN_SIRET ou SIREN_SIRET_CODE.');
     }
+    // Documents (contrathèque) : « Nature : lien ; … », ajoutés à ceux du contrat (sans doublon de lien).
+    if (v.documents) {
+        const docs = [...(existing?.documents ?? [])];
+        for (const token of String(v.documents).split(/\s*;\s*/).filter(Boolean)) {
+            const m = /^(.*?)\s*:\s*(https?:\/\/\S+)$/.exec(token.trim());
+            if (!m || !m[1]) { item.messages.push(`Document « ${token.slice(0, 60)} » : attendu « Nature : lien ».`); continue; }
+            if (!docs.some(d => d.url === m[2])) docs.push({ name: m[1], type: m[1], url: m[2] });
+        }
+        if (docs.length !== (existing?.documents ?? []).length) data.documents = docs;
+    }
 
     // Dates : seules celles qui changent sont écrites (une date stockée peut être un horodatage ou un texte).
     for (const f of ['startDate', 'endDate', 'terminationDate'] as const) {

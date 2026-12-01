@@ -184,7 +184,8 @@ export async function apercuPdf(p: { invoice: Omit<Invoice, 'id' | 'invoiceNumbe
     const paymentTerms = await libellePaiement(p.contract, client);
     const bloc = await clientBlock(client, invoice.clientName);
     return renderAccountingPdf({
-        kind: 'proforma', date: invoice.date, dueDate: invoice.dueDate, periodStartDate: invoice.periodStartDate, periodEndDate: invoice.periodEndDate,
+        // Aperçu avant création : ni facture ni proforma (aucune référence attribuée tant que rien n'est créé).
+        kind: 'invoice', apercu: true, date: invoice.date, dueDate: invoice.dueDate, periodStartDate: invoice.periodStartDate, periodEndDate: invoice.periodEndDate,
         company, client: bloc, lineItems: invoice.lineItems,
         subtotal: invoice.subtotal, tax: invoice.tax, total: invoice.total, taxRate: invoice.taxRate,
         ...(invoice.vatBreakdown && { vatBreakdown: invoice.vatBreakdown }),

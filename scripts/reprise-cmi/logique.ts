@@ -31,6 +31,21 @@ export type Correspondances = {
     termes: { echu: string; echoir: string };
     periodicites: Record<string, string>;  // T → Trimestriel…
     activites: Record<string, string>;     // code CMI → code Zenergya (P2 → P2, 3R → P3R)
+    /**
+     * Révision par activité CMI (facultative). Le prix repris (montant annuel actuel, déjà révisé par CMI) devient le
+     * prix de base, aux indices de base donnés (ceux de la dernière révision) ; Zenergya révise ensuite à chaque date
+     * anniversaire.
+     */
+    revisions?: Record<string, {
+        regle: string; indicesBase: string; mois?: number; anniversaire?: string;
+        /** Indices de base propres à un lot (n° de lot → « CODE=valeur@AAAA-MM »), prioritaires sur `indicesBase`. */
+        indicesBaseParLot?: Record<string, string>;
+        /**
+         * Prix de base du marché (montant de base CMI) aux indices de base du marché (I0 de l'acte d'engagement) :
+         * Zenergya recalcule toutes les révisions depuis l'origine. Sinon : prix actuel aux indices de la dernière révision.
+         */
+        depuisBase?: boolean;
+    }>;
 };
 
 export const ACTIVITES_PHASE_1 = ['P2', 'P3', '3R'];
@@ -151,6 +166,7 @@ export function reprendre(p: {
             billingSchedule: c.periodicites[L.find(l => l.activite === 'P2')?.periodicite ?? L[0].periodicite] ?? '', invoicingType: 'Multi-site',
             renewal: base?.reconduction === 'OUI' ? 'oui' : 'non', tacitRenewal: base?.tacite === 'OUI' ? 'oui' : 'non',
             signedByCompany: 'oui', signedByClient: 'oui', paymentTerm: '',
+            ...(base?.documents.length ? { documents: base.documents.filter(d => d.lien).map(d => `${d.nom.replace(/[;:]/g, ' ').trim()} : ${lienRepare(d.lien)}`).join(' ; ') } : {}),
         });
         // Sites : le « client » CMI de chaque ligne (y compris le site technique du lot, qui porte le P3 / P3R).
         for (const n of [...new Set(L.map(l => l.numeroClient))]) {
@@ -179,16 +195,22 @@ export function reprendre(p: {
             if (f && date(l.prochaineFacture) && l.terme === 'Echu' && date(l.prochaineFacture) < depart) ajoute('attention', objetP, `Prochaine facture CMI (${date(l.prochaineFacture)}) antérieure au début reconstitué (${depart}).`);
             if (f && f.factureJusquAu < '2026-01-01') ajoute('attention', objetP, `Dernière période facturée terminée le ${f.factureJusquAu} : retard de facturation, ou facturé autrement ? À vérifier avant de reprendre.`);
             montantTotal += l.montantAnnuel; nbPrestations++;
+            const rev = c.revisions?.[l.activite];
+            const indicesBase = rev ? (lot && rev.indicesBaseParLot?.[lot]) || rev.indicesBase : '';
             tables.prestations.push({
                 externalRef: `CMI-${l.contrat}`, site: `CMI-${l.numeroClient}`, activity: c.activites[l.activite] ?? l.activite, label: l.descriptif.replace(/\s+/g, ' ').trim().slice(0, 120),
-                startDate: depart, endDate: fin, price: num(l.montantAnnuel), schedule: periodicite ?? '', term: l.terme === 'Echu' ? c.termes.echu : c.termes.echoir,
+                startDate: depart, endDate: fin, price: num(rev?.depuisBase ? l.montantBase : l.montantAnnuel), schedule: periodicite ?? '', term: l.terme === 'Echu' ? c.termes.echu : c.termes.echoir,
                 vatRate: tva.tva ?? '', vatSplit: tva.ventilation ?? '', isActive: 'oui',
-                comment: `Reprise CMI : contrat ${l.contrat}, montant de base ${num(l.montantBase)} €, augmentation cumulée ${l.augmentation ?? 0} % — révision à paramétrer (formule et indices de base absents de CMI).`,
+                ...(rev && { revisionRule: rev.regle, baseIndices: indicesBase, revisionMonths: String(rev.mois ?? 12), revisionAnchor: rev.anniversaire ?? '' }),
+                comment: `Reprise CMI : contrat ${l.contrat}, montant de base ${num(l.montantBase)} €, augmentation cumulée ${l.augmentation ?? 0} % — ${rev ? `révision ${rev.regle} à partir du ${rev.depuisBase ? 'prix de base du marché' : 'prix actuel'} (indices de base ${indicesBase})` : 'révision à paramétrer (formule et indices de base absents de CMI)'}.`,
             });
         }
     }
     if (sansAdresse.length) ajoute('attention', 'Adresses des sites', `${sansAdresse.length} site(s) sans adresse postale dans CMI (la table clients ne porte souvent que l'agence du client) : à compléter — elle s'imprime en lieu d'exécution sur les factures. Source possible : l'inventaire ou la DPGF du marché (contrathèque), ou TWIMM. Ex. : ${sansAdresse.slice(0, 4).join(', ')}.`);
-    ajoute('attention', 'Révision des prix', 'CMI ne contient ni formule ni indices de base : les prestations sont reprises au montant annuel actuel (déjà révisé), sans révision. Formules et I0 à renseigner avant la prochaine date anniversaire (contrats, CCAP, BPU de la contrathèque).');
+    const sansRevision = [...new Set(tables.prestations.filter(x => !x.revisionRule).map(x => x.activity))];
+    const avecRevision = Object.entries(c.revisions ?? {}).filter(([a]) => tables.prestations.some(x => x.revisionRule && x.activity === (c.activites[a] ?? a)));
+    for (const [a, r] of avecRevision) ajoute('info', 'Révision des prix', `${c.activites[a] ?? a} : règle ${r.regle}, indices de base ${r.indicesBase}, révision tous les ${r.mois ?? 12} mois${r.anniversaire ? ` au ${r.anniversaire}` : ''}${r.indicesBaseParLot ? ` (par lot : ${Object.entries(r.indicesBaseParLot).map(([k, v]) => `lot ${k} ${v}`).join(', ')})` : ''} ; ${r.depuisBase ? 'prix de base du marché (montant de base CMI), révisions recalculées depuis l\'origine' : 'le prix repris (déjà révisé par CMI) sert de prix de base'}.`);
+    if (sansRevision.length) ajoute('attention', 'Révision des prix', `${sansRevision.join(', ')} : CMI ne contient ni formule ni indices de base : les prestations sont reprises au montant annuel actuel (déjà révisé), sans révision. Formules et I0 à renseigner avant la prochaine date anniversaire (contrats, CCAP, BPU de la contrathèque).`);
     for (const b of bases) for (const d of b.documents) ajoute('info', `Documents ${b.localite}`, `${d.nom} : ${d.lien}`);
     return { tables, constats, resume: { lots: lots.size, sites: sitesVus.size, prestations: nbPrestations, montantAnnuel: Math.round(montantTotal * 100) / 100, ecartees } };
 }

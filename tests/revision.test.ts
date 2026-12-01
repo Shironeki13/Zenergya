@@ -103,3 +103,19 @@ test('échéance coupée à la date de révision ; coefficient déjà facturé r
     const missing = dueInvoiceLines({ ...input, indexValues: values.filter(v => v.period !== '2025-10') }, [], '2026-01-01');
     assert.match(missing.errors[0], /Révision impossible : P2 sur le site Site, indice ICHT-E sans valeur pour 2025-10/);
 });
+
+test('arrondi au supérieur (« au millième supérieur ») : cas 13 HABITAT, P3 = P3₀ × (0,15 + 0,85 × BT40 / BT40₀)', () => {
+    const bt40: Index[] = [{ id: 'bt40', code: 'BT40_2010', label: '', unit: '', active: true }];
+    const v: IndexValue[] = [{ id: 'b', indexId: 'bt40', period: '2026-01', value: 131.6 }];
+    const r13: RevisionRule = { id: 'p3', code: 'P3-BT40', name: 'P3', type: 'PONDERE_A_B', nbMonths: 1, lagMonths: 0, paramA: 0.15, paramB: 0.85, decimals: 3, indices: [{ indexId: 'bt40', coefficient: 1 }] };
+    const cfg = (r: RevisionRule): RevisionConfig => ({ rule: r, base: [{ indexId: 'bt40', value: 124.6, period: '2023-01' }], months: 12, anchor: '2024-01-01', start: '2023-07-01', fromStart: false });
+    // 0,15 + 0,85 × 131,6 / 124,6 = 1,047753 : 1,048 au supérieur, 1,048 au plus proche ; 6 décimales : valeur de CMI.
+    assert.equal((revisionAt(cfg({ ...r13, rounding: 'up' }), '2026-01-01', bt40, v) as { coefficient: number }).coefficient, 1.048);
+    assert.equal((revisionAt(cfg({ ...r13, decimals: 6 }), '2026-01-01', bt40, v) as { coefficient: number }).coefficient, 1.047753);
+    // Au supérieur dès le premier millième entamé ; une valeur ronde reste ronde.
+    const v2: IndexValue[] = [{ id: 'b', indexId: 'bt40', period: '2026-01', value: 124.6 * (1.0401 - 0.15) / 0.85 }];
+    assert.equal((revisionAt(cfg({ ...r13, rounding: 'up' }), '2026-01-01', bt40, v2) as { coefficient: number }).coefficient, 1.041);
+    assert.equal((revisionAt(cfg({ ...r13 }), '2026-01-01', bt40, v2) as { coefficient: number }).coefficient, 1.04);
+    const v3: IndexValue[] = [{ id: 'b', indexId: 'bt40', period: '2026-01', value: 124.6 }];
+    assert.equal((revisionAt(cfg({ ...r13, rounding: 'up' }), '2026-01-01', bt40, v3) as { coefficient: number }).coefficient, 1);
+});

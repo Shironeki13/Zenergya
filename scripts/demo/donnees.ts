@@ -4,6 +4,8 @@
 // ceux que l'application produirait.
 //   npm run demo:donnees            (remet les émulateurs à zéro puis les remplit)
 // Garde-fou : refuse de tourner hors émulateurs ou sur un projet dont l'identifiant ne commence pas par « demo- ».
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { Timestamp } from 'firebase-admin/firestore';
 import { creerFactureEnergie } from '../../src/services/factures-energie-admin';
 import { importerPoints, rattacherPoint } from '../../src/services/energie-admin';
@@ -560,19 +562,49 @@ async function factures(contrats: { id: string }[]) {
  * chaque 1er janvier sur l'indice de décembre. Base : décembre 2025 (coefficient 1 en 2026, donc sans effet sur les
  * factures déjà émises) ; la révision du 1er janvier prochain attend l'indice de décembre, non encore publié.
  */
-async function revisionsForfaits() {
-    const valeur = (k: number) => Math.round((128 + 0.32 * k + 0.4 * Math.sin(k / 3)) * 100) / 100;
+/** Valeur fictive de l'indice ICHT-IME de la démo, k mois après janvier 2023. */
+const valeurIcht = (k: number) => Math.round((128 + 0.32 * k + 0.4 * Math.sin(k / 3)) * 100) / 100;
+
+/** Paramétrage de révision : indice ICHT-IME (valeurs mensuelles de janvier 2023 à octobre 2026) et règle REV-MO. */
+async function reglesRevision(): Promise<{ indexId: string; value: number; period: string }> {
     await set('indices', 'demo-ix-ICHT', { code: 'ICHT-IME', label: 'Coût horaire du travail, industries mécaniques et électriques (démo)', unit: 'indice', active: true });
     const b = adminDb.batch();
     const periodes: string[] = [];
     for (let k = 0, y = 2023, m = 1; `${y}-${String(m).padStart(2, '0')}` <= '2026-10'; k++, m === 12 ? (y++, m = 1) : m++) {
         const period = `${y}-${String(m).padStart(2, '0')}`;
         periodes.push(period);
-        b.set(adminDb.collection('indexValues').doc(`demo-ix-ICHT_${period}`), { indexId: 'demo-ix-ICHT', period, value: valeur(k), source: 'démo' });
+        b.set(adminDb.collection('indexValues').doc(`demo-ix-ICHT_${period}`), { indexId: 'demo-ix-ICHT', period, value: valeurIcht(k), source: 'démo' });
     }
     await b.commit();
-    const base = { indexId: 'demo-ix-ICHT', value: valeur(periodes.indexOf('2025-12')), period: '2025-12' };
     await set('revisionRules', 'demo-rev-forfait', { code: 'REV-MO', name: 'Forfaits : 15 % fixe, 85 % main-d\'œuvre', type: 'PONDERE_A_B', nbMonths: 1, lagMonths: 1, paramA: 0.15, paramB: 0.85, indices: [{ indexId: 'demo-ix-ICHT', coefficient: 1 }] });
+    return { indexId: 'demo-ix-ICHT', value: valeurIcht(periodes.indexOf('2025-12')), period: '2025-12' };
+}
+
+/**
+ * Indices réels (INSEE) et règles de révision des marchés d'exploitation : P2 = P2₀ × (0,15 + 0,85 × ICHT-IME / ICHT-IME₀),
+ * P3 = P3₀ × (0,15 + 0,85 × BT40 / BT40₀), coefficient à 3 décimales arrondi au millième supérieur. ICHT-IME : indice
+ * de décembre pour la révision du 1er janvier ; BT40 : indice de janvier (derniers connus à la facture du 1er trimestre).
+ */
+async function indicesReels() {
+    const fixture = JSON.parse(readFileSync(join(process.cwd(), 'scripts/demo/indices-insee.json'), 'utf8')) as { indices: Record<string, { idbank: string; libelle: string; valeurs: Record<string, number> }> };
+    for (const [code, ix] of Object.entries(fixture.indices)) {
+        const id = `demo-ix-${code}`;
+        await set('indices', id, { code, label: ix.libelle, unit: 'Index', active: true, decimals: 1, description: `INSEE, série ${ix.idbank}` });
+        const b = adminDb.batch();
+        for (const [period, value] of Object.entries(ix.valeurs)) b.set(adminDb.collection('indexValues').doc(`${id}_${period}`), { indexId: id, period, value, source: 'INSEE' });
+        await b.commit();
+    }
+    const regle = (id: string, code: string, name: string, indexId: string, lagMonths: number) => set('revisionRules', id, {
+        code, name, type: 'PONDERE_A_B', nbMonths: 1, lagMonths, paramA: 0.15, paramB: 0.85, decimals: 3, rounding: 'up', indices: [{ indexId, coefficient: 1 }],
+    });
+    await regle('demo-rev-p2-icht', 'P2-ICHT', 'P2 : 15 % fixe, 85 % ICHT-IME (indice de décembre)', 'demo-ix-ICHT-TS', 1);
+    await regle('demo-rev-p3-bt40', 'P3-BT40', 'P3 / P3R : 15 % fixe, 85 % BT40 (indice de janvier)', 'demo-ix-BT40_2010', 0);
+    console.log(`Indices INSEE : ${Object.keys(fixture.indices).join(', ')} ; règles P2-ICHT et P3-BT40 (3 décimales, arrondi au supérieur).`);
+}
+
+async function revisionsForfaits() {
+    const base = await reglesRevision();
+    await indicesReels();
     const prestations = await adminDb.collection('services').where('activityId', 'in', ['demo-p2', 'demo-p3']).get();
     for (const d of prestations.docs) await d.ref.update({ revisionRuleId: 'demo-rev-forfait', revisionMonths: 12, revisionAnchor: '01-01', initialIndexValues: [base] });
     console.log(`Révisions : ${prestations.size} forfaits P2/P3 révisés chaque 1er janvier sur l'indice ICHT-IME (base décembre 2025).`);
@@ -850,6 +882,9 @@ async function heuresDemo(affaires: { circulateur: string; chaufferie: string },
     if (env.DEMO_VIDE === '1') {
         // Démo vide : paramétrage, comptes, météo et indices seulement ; les données métier viennent des imports.
         await meteoEtIndices();
+        const base = await reglesRevision();
+        await indicesReels();
+        console.log(`Révision : règle REV-MO (15 % fixe, 85 % ICHT-IME), ICHT-IME ${String(base.value).replace('.', ',')} en décembre 2025.`);
         console.log('Jeu de données prêt (démo vide : aucun client, contrat ni facture).');
         process.exit(0);
     }

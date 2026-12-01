@@ -178,3 +178,19 @@ test('API contrats : lecture par n° et filtre client, renvoi tel quel sans effe
     const byClient = await (await list(reqOf(`/contracts?client=${data.client}`), { params: Promise.resolve({ resource: 'contracts' }) })).json();
     assert.deepEqual(byClient.data.map((c: { externalRef: string }) => c.externalRef).sort(), ['TW-K1', 'TW-K2']);
 });
+
+test('documents de la contrathèque : « Nature : lien » ajoutés au contrat, sans doublon ; format refusé', async () => {
+    const docs = 'CCAP : https://drive.google.com/open?id=ccap ; DPGF (excel) : https://drive.google.com/open?id=dpgf';
+    await run('contracts', [['Réf. externe', 'Documents'], ['TW-K1', docs]]);
+    const k = await one('contracts', 'externalRef', 'TW-K1');
+    assert.deepEqual(k.documents, [
+        { name: 'CCAP', type: 'CCAP', url: 'https://drive.google.com/open?id=ccap' },
+        { name: 'DPGF (excel)', type: 'DPGF (excel)', url: 'https://drive.google.com/open?id=dpgf' },
+    ]);
+    // Réimport : rien de nouveau ; un nouveau lien s'ajoute.
+    assert.deepEqual(actions(await planImport('contracts', [['Réf. externe', 'Documents'], ['TW-K1', docs]])), ['unchanged']);
+    await run('contracts', [['Réf. externe', 'Documents'], ['TW-K1', 'AE : https://drive.google.com/open?id=ae']]);
+    assert.equal((await one('contracts', 'externalRef', 'TW-K1')).documents.length, 3);
+    const plan = await planImport('contracts', [['Réf. externe', 'Documents'], ['TW-K1', 'CCAP sans lien']]);
+    assert.match(JSON.stringify(plan.items[0]), /attendu « Nature : lien »/);
+});

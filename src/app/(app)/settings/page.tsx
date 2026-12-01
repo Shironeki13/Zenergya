@@ -1443,6 +1443,7 @@ const RevisionRulesSection = () => {
     const [nbMonths, setNbMonths] = useState(3);
     const [lagMonths, setLagMonths] = useState(1);
     const [decimals, setDecimals] = useState(4);
+    const [rounding, setRounding] = useState<'nearest' | 'up'>('nearest');
     const [paramA, setParamA] = useState<string>('');
     const [paramB, setParamB] = useState<string>('');
     const [ruleIndices, setRuleIndices] = useState<{ indexId: string; coefficient: number }[]>([]);
@@ -1457,6 +1458,7 @@ const RevisionRulesSection = () => {
         setNbMonths(3);
         setLagMonths(1);
         setDecimals(4);
+        setRounding('nearest');
         setParamA('');
         setParamB('');
         setRuleIndices([]);
@@ -1475,6 +1477,7 @@ const RevisionRulesSection = () => {
             setNbMonths(item.nbMonths);
             setLagMonths(item.lagMonths ?? 1);
             setDecimals(item.decimals ?? 4);
+            setRounding(item.rounding ?? 'nearest');
             setParamA(item.paramA !== undefined ? String(item.paramA) : '');
             setParamB(item.paramB !== undefined ? String(item.paramB) : '');
             setRuleIndices(item.indices || []);
@@ -1518,7 +1521,7 @@ const RevisionRulesSection = () => {
         setIsSubmitting(true);
         try {
             const data = {
-                name, code, description, type, nbMonths, lagMonths, decimals, indices: validIndices, activityId, p1Type,
+                name, code, description, type, nbMonths, lagMonths, decimals, rounding, indices: validIndices, activityId, p1Type,
                 ...(type === 'PONDERE_A_B' && { paramA: Number(paramA) || 0, paramB: Number(paramB) || 0 }),
             };
             if (editingItem) {
@@ -1683,7 +1686,7 @@ const RevisionRulesSection = () => {
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-4 gap-3">
+                            <div className="grid grid-cols-5 gap-3">
                                 <div className="space-y-2 col-span-4 md:col-span-1">
                                     <Label>Type</Label>
                                     <Select value={type} onValueChange={v => setType(v as RevisionRuleType)}>
@@ -1699,13 +1702,19 @@ const RevisionRulesSection = () => {
                                 <div className="space-y-2"><Label htmlFor="ruleNb">Moyenne (mois)</Label><Input id="ruleNb" type="number" min={1} max={12} value={nbMonths} onChange={e => setNbMonths(Math.max(1, Number(e.target.value) || 1))} /></div>
                                 <div className="space-y-2"><Label htmlFor="ruleLag">Décalage (mois)</Label><Input id="ruleLag" type="number" min={0} max={12} value={lagMonths} onChange={e => setLagMonths(Math.max(0, Number(e.target.value) || 0))} /></div>
                                 <div className="space-y-2"><Label htmlFor="ruleDec">Décimales</Label><Input id="ruleDec" type="number" min={2} max={6} value={decimals} onChange={e => setDecimals(Math.min(6, Math.max(2, Number(e.target.value) || 4)))} /></div>
+                                <div className="space-y-2"><Label htmlFor="ruleRound">Arrondi</Label>
+                                    <Select value={rounding} onValueChange={v => setRounding(v as 'nearest' | 'up')}>
+                                        <SelectTrigger id="ruleRound"><SelectValue /></SelectTrigger>
+                                        <SelectContent><SelectItem value="nearest">Au plus proche</SelectItem><SelectItem value="up">Au supérieur</SelectItem></SelectContent>
+                                    </Select>
+                                </div>
                                 {type === 'PONDERE_A_B' && (<>
                                     <div className="space-y-2"><Label htmlFor="ruleA">a (part fixe)</Label><Input id="ruleA" type="number" step="0.01" value={paramA} onChange={e => setParamA(e.target.value)} placeholder="0,15" /></div>
                                     <div className="space-y-2"><Label htmlFor="ruleB">b</Label><Input id="ruleB" type="number" step="0.01" value={paramB} onChange={e => setParamB(e.target.value)} placeholder="0,85" /></div>
                                 </>)}
-                                <p className="col-span-4 text-xs text-muted-foreground">
+                                <p className="col-span-5 text-xs text-muted-foreground">
                                     À chaque révision, chaque indice vaut la moyenne des {nbMonths} mois qui finissent {lagMonths} mois avant le mois de la révision
-                                    {lagMonths === 1 ? ' (dernier mois avant la révision)' : ''} ; coefficient arrondi à {decimals} décimales.
+                                    {lagMonths === 1 ? ' (dernier mois avant la révision)' : ''} ; coefficient arrondi à {decimals} décimales{rounding === 'up' ? ', au supérieur' : ''}.
                                 </p>
                             </div>
 

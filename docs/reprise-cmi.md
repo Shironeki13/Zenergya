@@ -36,6 +36,12 @@ Sorties : `1-Clients.xlsx`, `2-Contrats.xlsx`, `3-Sites.xlsx`, `4-Prestations.xl
 fichier de correspondances, `correspondances.modele.json` est écrit : société, agence, secteur, responsable de
 facturation, codes des conditions de paiement, de TVA, des termes, périodicités et activités de Zenergya.
 `typeClient` (« Public » / « Privé ») et `typologie`, facultatifs, priment sur la contrathèque.
+`revisions` (facultatif), par activité CMI : `{ "regle": "REV-MO", "indicesBase": "ICHT-IME=137,86@2025-09", "mois": 12,
+"anniversaire": "01/10" }`. Le prix repris (déjà révisé par CMI) devient le prix de base, aux indices de base de la
+dernière révision ; Zenergya révise ensuite à chaque date anniversaire.
+Avec `"depuisBase": true`, c'est le montant de base CMI qui est repris, aux I0 du marché (acte d'engagement) : Zenergya
+recalcule toutes les révisions depuis l'origine (`indicesBaseParLot` : I0 propres à un lot, par n° de lot). Les pièces de
+la base marché de la contrathèque (liens Drive) sont reprises dans la colonne « Documents » de chaque contrat (lot).
 
 **Vérifier** avant un import réel : `scripts/reprise-cmi/verifier.ts` importe les fichiers dans un Firestore d'essai
 (émulateur) et calcule les échéances que la facturation proposerait à une date, pour les comparer à CMI. Avec `--existant`, le
@@ -43,6 +49,6 @@ paramétrage déjà présent est utilisé (par exemple, après `npm run demo:don
 
 ## Limites
 
-- Révision : CMI n'a ni formule ni indices de base ; montant annuel actuel repris, sans révision (à paramétrer).
+- Révision : CMI n'a ni formule ni indices de base ; sans `revisions`, montant annuel actuel repris sans révision.
 - Périodicités bimestrielle et quadrimestrielle : non gérées par Zenergya (signalées).
 - P1 (1C, 1E, 1A, intéressement, €€) et intéressement P2 (2I) : hors de la première phase (signalés).

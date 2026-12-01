@@ -15,7 +15,8 @@ import type { Index, IndexValue, RevisionRule, ServiceInitialIndexValue } from '
  *   révision »). Un mois manquant bloque (aucun coefficient supposé). Le résultat ne dépend donc que de la date de
  *   révision : il est reproductible.
  * - **Coefficient** : FIXE = 1 ; MONO_MOIS et PONDERE_SIMPLE = Σ coeff × In / I0 ; PONDERE_A_B = a + b × Σ ;
- *   arrondi à `decimals` décimales (4 par défaut).
+ *   arrondi à `decimals` décimales (4 par défaut), au plus proche ou au supérieur (`rounding: 'up'`, ex. « arrondi au
+ *   millième supérieur » : 3 décimales).
  */
 
 export type RevisionIndexDetail = {
@@ -151,7 +152,9 @@ export function revisionAt(config: RevisionConfig, date: string, indices: Index[
     if (details.length === 0) return { error: `règle ${rule.code} sans indice` };
     const raw = rule.type === 'PONDERE_A_B' ? (rule.paramA ?? 0) + (rule.paramB ?? 1) * weighted : weighted;
     const factor = 10 ** decimals;
-    return { date, coefficient: Math.round(raw * factor) / factor, rule: rule.code, indices: details };
+    // Au supérieur : la marge absorbe les erreurs de virgule flottante (1,047 calculé 1,0470000001 reste 1,047).
+    const arrondi = rule.rounding === 'up' ? Math.ceil(raw * factor - 1e-9) / factor : Math.round(raw * factor) / factor;
+    return { date, coefficient: arrondi, rule: rule.code, indices: details };
 }
 
 /** Texte court du coefficient pour la facture. */

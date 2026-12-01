@@ -55,6 +55,13 @@ const set = (col: string, id: string, data: object) => adminDb.collection(col).d
         const periodes = [...new Set(due.lines.map(l => `${l.periodStartDate}→${l.periodEndDate}`))];
         console.log(`\n${k!.contractNumber} ${k!.label} : ${due.lines.length} ligne(s), ${ht.toFixed(2)} € HT, périodes ${periodes.join(', ')}`);
         console.log('   TVA :', vatTotals(due.lines).vatBreakdown.map(v => `${v.rate} % sur ${v.base.toFixed(2)} = ${v.amount.toFixed(2)}`).join(' ; '));
+        const revisees = due.lines.filter(l => l.revision);
+        if (revisees.length) {
+            const r = revisees[0];
+            const base = revisees.reduce((t, l) => t + (l.baseAmount ?? l.total), 0), revise = revisees.reduce((t, l) => t + l.total, 0);
+            console.log(`   révision : ${revisees.length} ligne(s), ${base.toFixed(2)} € de base → ${revise.toFixed(2)} € révisé ; ${r.revision!.rule} au ${r.revision!.date}, coefficient ${r.revision!.coefficient}`
+                + ` (${r.revision!.indices.map(i => `${i.code} ${i.value} [${i.periods.join(', ')}] / ${i.base} [${i.basePeriod}]`).join(' ; ')})`);
+        }
         if (due.errors.length) console.log('   erreurs :', due.errors.slice(0, 3));
         if (due.warnings.length) console.log('   avertissements :', due.warnings.slice(0, 2));
     }

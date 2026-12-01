@@ -426,7 +426,8 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
     const { kind, company, client } = data;
     const logo = supportedLogo(company.logoUrl);
     const title = kind === 'invoice' && data.situation ? `FACTURE DE SITUATION N° ${data.situation.number}`
-        : kind === 'invoice' && data.quote?.billingKind === 'acompte' ? "FACTURE D'ACOMPTE" : kind === 'creditNote' && data.interne ? 'AVOIR INTERNE' : TITLES[kind];
+        : kind === 'invoice' && data.quote?.billingKind === 'acompte' ? "FACTURE D'ACOMPTE" : kind === 'creditNote' && data.interne ? 'AVOIR INTERNE'
+        : kind === 'invoice' && data.apercu ? 'APERÇU DE FACTURE' : TITLES[kind];
     const period = (p: string) => `${p.slice(5, 7)}/${p.slice(0, 4)}`;
     const pct = (rate: number) => `${rate.toLocaleString('fr-FR')} %`;
 
@@ -533,10 +534,10 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
                         {legalIds && <Text style={f.societeLigne}>{legalIds}</Text>}
                     </View>
                     <View style={f.droiteBandeau}>
-                        <Text style={f.surTitre}>{kind === 'creditNote' ? 'DOCUMENT D\'ANNULATION' : kind === 'proforma' ? 'DOCUMENT PROVISOIRE' : 'DOCUMENT COMPTABLE'}</Text>
+                        <Text style={f.surTitre}>{kind === 'creditNote' ? 'DOCUMENT D\'ANNULATION' : kind === 'proforma' || data.apercu ? 'DOCUMENT PROVISOIRE' : 'DOCUMENT COMPTABLE'}</Text>
                         {/* Titre long (situation, acompte) : plus petit, pour tenir sur une ligne. */}
                         <Text style={title.length > 22 ? [f.titre, { fontSize: 13 }] : title.length > 16 ? [f.titre, { fontSize: 15 }] : f.titre}>{title}</Text>
-                        {data.number && <Text style={f.numero}>{`N° ${data.number}`}</Text>}
+                        {data.number ? <Text style={f.numero}>{`N° ${data.number}`}</Text> : data.apercu && <Text style={f.numero}>{pdfTexte('N° attribué à la création')}</Text>}
                         {(kind === 'proforma' || data.apercu) && <Text style={f.alerte}>SANS VALEUR COMPTABLE</Text>}
                         {kind === 'creditNote' && data.interne && <Text style={f.alerte}>NON TRANSMIS</Text>}
                     </View>

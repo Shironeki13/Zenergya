@@ -212,6 +212,10 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             { key: 'chorusLegalCommitment', label: "N° d'engagement juridique", type: 'text', help: 'Engagement valable sur toute la durée du contrat (ajouté s\'il est nouveau).' },
             { key: 'einvoicingAddress', label: 'Adresse de facturation électronique', type: 'text', help: 'Propre au contrat (prioritaire sur celle du client).' },
             { key: 'paymentTerm', label: 'Conditions de paiement', type: 'text', refList: 'paymentTerms', example: '', aliases: ['reglement'], help: 'Propres au contrat, prioritaires sur celles du client (code, onglet Listes).' },
+            {
+                key: 'documents', label: 'Documents', type: 'text', example: 'CCAP : https://drive.google.com/… ; AE : https://…', aliases: ['pieces', 'documents contractuels'],
+                help: 'Pièces du contrat (contrathèque) : « Nature : lien », séparées par « ; ». Ajoutées aux documents du contrat (un lien déjà présent n\'est pas repris).',
+            },
             ...p1Colonnes('contract', MARCHES_BAREME.map(m => [`bareme:${m}`, `Barème de partage ${m}`])),
             ...P1_COMMUNES,
         ],
