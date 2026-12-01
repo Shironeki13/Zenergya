@@ -1,4 +1,5 @@
 import 'server-only';
+import { contratParcouru, STATUTS_PARCOURUS } from '@/lib/billing/contrats-facturables';
 import { adminDb } from '@/lib/firebase-admin';
 import { moisSuivants, previsionContrat } from '@/lib/billing/previsionnel';
 import { toDay } from '@/lib/services/site-amounts';
@@ -25,7 +26,7 @@ export async function previsionnelFacturation(nbMois = 12): Promise<Previsionnel
     const aujourdhui = toDay(new Date())!;
     const mois = moisSuivants(aujourdhui, Math.min(Math.max(nbMois, 1), 24));
     const [snap, clientsSnap, agencesSnap] = await Promise.all([
-        adminDb.collection('contracts').where('status', '==', 'Actif').get(),
+        adminDb.collection('contracts').where('status', 'in', [...STATUTS_PARCOURUS]).get(),
         adminDb.collection('clients').get(),
         adminDb.collection('agencies').get(),
     ]);
@@ -33,6 +34,8 @@ export async function previsionnelFacturation(nbMois = 12): Promise<Previsionnel
     const agences = new Map(agencesSnap.docs.map(d => [d.id, String(d.get('name') ?? d.id)]));
     const out: Previsionnel = { aujourdhui, mois, lignes: [], contrats: 0, nonEstimees: 0, contratsEnErreur: [] };
     for (const c of snap.docs) {
+        // Contrats actifs, et résiliés jusqu'à l'effet de la résiliation (lib/billing/contrats-facturables).
+        if (!contratParcouru(c.data(), aujourdhui, false)) continue;
         const contract = await getContract(c.id);
         if (!contract) continue;
         const clientId = String(contract.clientId ?? '');

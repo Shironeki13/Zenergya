@@ -16,6 +16,11 @@ la fiche site) ; préparation : `src/services/contract-billing-admin.ts`.
 - **Une facture par contrat** regroupe toutes les échéances facturables à la date demandée (date de facture, ou
   « facturer jusqu'au » en facturation groupée, ce qui permet d'anticiper un terme à échoir) : rattrapage compris,
   une ligne par échéance avec sa période et son terme.
+- **Résiliation** : une résiliation validée arrête la facturation à sa **date d'effet** (incluse) si elle précède la
+  fin du contrat ; la dernière échéance est proratisée. Le contrat « Résilié » reste dans la facturation groupée et le
+  suivi jusqu'à cette date, puis un an encore pour le reliquat ; dans le prévisionnel et la simulation de révision,
+  jusqu'à cette date seulement. Au-delà, un reliquat se facture depuis la facturation manuelle du contrat. Calcul :
+  `finFacturation` (`contract-billing.ts`), `src/lib/billing/contrats-facturables.ts`.
 - **Prorata au jour près** : une échéance raccourcie (début ou fin de prestation ou de contrat en cours de période)
   est facturée au prorata des jours sur la période pleine (« prorata 17/31 j »).
 - **Déjà facturé** : chaque ligne porte l'élément facturé et sa période ; les factures et proformas non annulés

@@ -112,3 +112,33 @@ test('contrats actifs incomplets (sans numéro, sans nom de client) : en erreur 
         await Promise.all(['fb-vide', 'fb-sansnom'].map(id => adminDb.collection('contracts').doc(id).delete()));
     }
 });
+
+test('résiliation : facturée jusqu\'à sa date d\'effet, le contrat résilié reste en facturation groupée le temps du reliquat', async () => {
+    // Résiliation validée au 15/02/2026 (date écrite par la validation), contrat signé jusqu'en 2030 : P2 mensuel à échoir.
+    await set('contracts', 'fb-res', {
+        contractNumber: 'CTN-06602', clientId: 'fb-cli', clientName: 'Copropriété Facturée', companyId: 'fb-co', status: 'Résilié',
+        startDate: paris('2025-07-01'), endDate: paris('2030-06-30'), terminationDate: new Date('2026-02-15').toISOString(),
+        billingSchedule: 'Trimestriel', siteIds: ['fb-s3'], activityIds: ['fb-p2'], invoicingType: 'multi-site',
+    });
+    await set('sites', 'fb-s3', { code: 'SIT-06603', name: 'Bâtiment C', contractId: 'fb-res', amountsSource: 'services', amounts: [] });
+    await set('services', 'fb-sv3', {
+        siteId: 'fb-s3', contractId: 'fb-res', activityId: 'fb-p2', type: 'P2', price: 3650, startDate: '2025-07-01', endDate: '2030-06-30',
+        isActive: true, scheduleId: 'fb-mens', billingTermId: 'fb-echoir',
+    });
+    try {
+        // Avant la date d'effet puis dans l'année qui suit : proposé, sans rien au-delà du 15/02/2026.
+        for (const jusquA of ['2026-01-05', '2026-03-05', '2027-02-15']) {
+            const ligne = (await previewBatchBilling(jusquA)).find(r => r.contractId === 'fb-res');
+            assert.ok(ligne, `contrat résilié proposé au ${jusquA}`);
+            assert.ok(ligne.periodEnd <= '2026-02-15', `rien après la résiliation (${ligne.periodEnd})`);
+        }
+        const reliquat = (await previewBatchBilling('2026-03-05')).find(r => r.contractId === 'fb-res')!;
+        assert.equal(reliquat.periodEnd, '2026-02-15');
+        // Plus d'un an après la date d'effet : plus parcouru.
+        assert.equal((await previewBatchBilling('2027-02-16')).find(r => r.contractId === 'fb-res'), undefined);
+    } finally {
+        await Promise.all([
+            adminDb.collection('contracts').doc('fb-res').delete(), adminDb.collection('sites').doc('fb-s3').delete(), adminDb.collection('services').doc('fb-sv3').delete(),
+        ]);
+    }
+});

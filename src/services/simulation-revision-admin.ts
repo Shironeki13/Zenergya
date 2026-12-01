@@ -1,4 +1,5 @@
 import 'server-only';
+import { contratParcouru, STATUTS_PARCOURUS } from '@/lib/billing/contrats-facturables';
 import { adminDb } from '@/lib/firebase-admin';
 import { moisSuivants } from '@/lib/billing/previsionnel';
 import { dernieresValeurs, simulerContrat, type Hypotheses, type LigneSimulation, type RevisionAVenir } from '@/lib/billing/simulation-revision';
@@ -39,7 +40,7 @@ export async function simulationRevision(h: unknown, nbMois = 12): Promise<Simul
     const aujourdhui = toDay(new Date())!;
     const mois = moisSuivants(aujourdhui, nbMois);
     const [snap, clientsSnap, agencesSnap, indices, valeurs] = await Promise.all([
-        adminDb.collection('contracts').where('status', '==', 'Actif').get(),
+        adminDb.collection('contracts').where('status', 'in', [...STATUTS_PARCOURUS]).get(),
         adminDb.collection('clients').get(), adminDb.collection('agencies').get(), getIndices(), getIndexValues(),
     ]);
     const clients = new Map(clientsSnap.docs.map(d => [d.id, d.data()]));
@@ -47,6 +48,8 @@ export async function simulationRevision(h: unknown, nbMois = 12): Promise<Simul
     const out: SimulationRevision = { aujourdhui, mois, hypotheses, indices: [], lignes: [], revisions: [], nonSimulables: [] };
     const usage = new Map<string, number>();
     for (const c of snap.docs) {
+        // Contrats actifs, et résiliés jusqu'à l'effet de la résiliation (lib/billing/contrats-facturables).
+        if (!contratParcouru(c.data(), aujourdhui, false)) continue;
         const contract = await getContract(c.id);
         if (!contract || (contract.siteIds ?? []).length === 0) continue;
         const clientId = String(contract.clientId ?? '');

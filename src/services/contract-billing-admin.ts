@@ -1,4 +1,5 @@
 import 'server-only';
+import { contratParcouru, STATUTS_PARCOURUS } from '@/lib/billing/contrats-facturables';
 import { manquesAdressage } from '@/lib/billing/adressage';
 import { listerTiers } from './tiers-admin';
 import { FieldPath } from 'firebase-admin/firestore';
@@ -72,7 +73,7 @@ export async function loadBillingInput(contract: Contract): Promise<BillingInput
     return {
         contract: {
             id: contract.id, siteIds, activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType,
-            startDate: contract.startDate, endDate: contract.endDate, billingSchedule: contract.billingSchedule,
+            startDate: contract.startDate, endDate: contract.endDate, terminationDate: contract.terminationDate, billingSchedule: contract.billingSchedule,
         },
         sites, services, activities: activities as Activity[], vatRates, schedules, terms, revisionRules, indices, indexValues, ...(p1 && { p1 }), ...(releves && { releves }), ...(p1Dju && { p1Dju }), ...(facturesEnergie && { facturesEnergie }),
     };
@@ -359,12 +360,14 @@ export type BatchRow = {
     dueSince?: string;
 };
 
-/** Aperçu de la facturation groupée : pour chaque contrat actif, ce que sa facture contiendrait à la date (même calcul). */
+/** Aperçu de la facturation groupée : pour chaque contrat actif (ou résilié avec un reliquat possible), ce que sa facture contiendrait à la date (même calcul). */
 export async function previewBatchBilling(until: string): Promise<BatchRow[]> {
     const day = toDay(until)!;
-    const snap = await adminDb.collection('contracts').where('status', '==', 'Actif').get();
+    const snap = await adminDb.collection('contracts').where('status', 'in', [...STATUTS_PARCOURUS]).get();
     const rows: BatchRow[] = [];
     for (const c of snap.docs) {
+        // Contrats actifs, et résiliés jusqu'à l'effet de la résiliation puis le temps du reliquat (lib/billing/contrats-facturables).
+        if (!contratParcouru(c.data(), day, true)) continue;
         const contract = await getContract(c.id);
         if (!contract) continue;
         // Contrat incomplet (sans numéro, sans nom de client) : il sort en erreur sur sa ligne, sans arrêter les autres.

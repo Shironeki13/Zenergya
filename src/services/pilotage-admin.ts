@@ -1,4 +1,5 @@
 import 'server-only';
+import { contratParcouru, STATUTS_PARCOURUS } from '@/lib/billing/contrats-facturables';
 import { lireChangement } from '@/lib/releves';
 import { adminDb } from '@/lib/firebase-admin';
 import { suiviContrat, type EcheanceSuivi } from '@/lib/pilotage/suivi-facturation';
@@ -40,7 +41,7 @@ export async function suiviFacturation(horizonJours = 60): Promise<SuiviFacturat
     const today = toDay(new Date())!;
     const horizon = addDays(today, horizonJours);
     const [snap, clientsSnap, companies, agencies, sectors, users, activities] = await Promise.all([
-        adminDb.collection('contracts').where('status', '==', 'Actif').get(),
+        adminDb.collection('contracts').where('status', 'in', [...STATUTS_PARCOURUS]).get(),
         adminDb.collection('clients').get(),
         adminDb.collection('companies').get(),
         adminDb.collection('agencies').get(),
@@ -61,6 +62,8 @@ export async function suiviFacturation(horizonJours = 60): Promise<SuiviFacturat
     const echeances: EcheanceSuivi[] = [];
     const contratsEnErreur: SuiviFacturation['contratsEnErreur'] = [];
     for (const c of snap.docs) {
+        // Contrats actifs, et résiliés jusqu'à l'effet de la résiliation puis le temps du reliquat (lib/billing/contrats-facturables).
+        if (!contratParcouru(c.data(), today, true)) continue;
         const contract = await getContract(c.id);
         if (!contract) continue;
         const dims = dimsContrat(c.data());

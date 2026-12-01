@@ -33,7 +33,7 @@ export function periodesDuContrat(contract: Contract, sites: Site[], d: DonneesF
     const input = {
         contract: {
             id: contract.id, siteIds: contract.siteIds ?? [], activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType,
-            startDate: contract.startDate, endDate: contract.endDate, billingSchedule: contract.billingSchedule,
+            startDate: contract.startDate, endDate: contract.endDate, terminationDate: contract.terminationDate, billingSchedule: contract.billingSchedule,
         },
         sites, services: d.services, activities: d.activities, vatRates: d.vatRates, schedules: d.schedules, terms: d.terms,
     } as Parameters<typeof billingItems>[0];

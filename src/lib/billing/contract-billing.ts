@@ -79,7 +79,20 @@ export const TERME_LABEL: Record<Terme, string> = { echoir: 'à échoir', echu: 
 export type BillingContract = {
     id: string; siteIds: string[]; activityIds: string[]; invoicingType?: 'multi-site' | 'global';
     startDate: unknown; endDate: unknown; billingSchedule?: string;
+    /** Date d'effet d'une résiliation (incluse) : la facturation s'arrête à ce jour s'il précède la fin du contrat. */
+    terminationDate?: unknown;
 };
+
+/**
+ * Dernier jour facturable d'un contrat : sa fin, ou la date d'effet de sa résiliation si elle est antérieure.
+ * Une date de résiliation illisible est ignorée (la fin du contrat s'applique) ; null si la fin est absente ou illisible.
+ */
+export function finFacturation(contract: { endDate?: unknown; terminationDate?: unknown }): string | null {
+    const fin = toDay(contract.endDate);
+    if (!fin) return null;
+    const resiliation = toDay(contract.terminationDate);
+    return resiliation && resiliation < fin ? resiliation : fin;
+}
 export type BillingSite = {
     id: string; name: string; contractId?: string; amounts?: { activityId: string; amount: number }[]; amountsSource?: string;
     billingSchedule?: string; termId?: string;
@@ -253,7 +266,8 @@ export function billingItems(input: BillingInput): { items: BillingItem[]; error
     const errors: string[] = [];
     const warnings: string[] = [];
     const contractStart = toDay(contract.startDate);
-    const contractEnd = toDay(contract.endDate);
+    // Fin du contrat, ou date d'effet de sa résiliation si elle est antérieure : rien n'est facturé au-delà.
+    const contractEnd = finFacturation(contract);
     if (!contractStart || !contractEnd) return { items: [], errors: ['Dates de début et de fin du contrat obligatoires pour facturer.'], warnings };
     const activity = new Map(input.activities.map(a => [a.id, a]));
     const scheduleName = new Map(input.schedules.map(s => [s.id, s.name]));

@@ -104,7 +104,7 @@ export async function contexteBudgets(): Promise<ContexteBudgets> {
 }
 
 /** Entrée allégée de l'échéancier d'un contrat : sites et prestations, référentiels partagés. */
-async function entreeEcheancier(contract: { id: string; siteIds?: string[]; activityIds?: string[]; invoicingType?: unknown; startDate?: unknown; endDate?: unknown; billingSchedule?: string }, refs: ContexteBudgets['refs']): Promise<BillingInput> {
+async function entreeEcheancier(contract: { id: string; siteIds?: string[]; activityIds?: string[]; invoicingType?: unknown; startDate?: unknown; endDate?: unknown; terminationDate?: unknown; billingSchedule?: string }, refs: ContexteBudgets['refs']): Promise<BillingInput> {
     const siteIds = contract.siteIds ?? [];
     const [sites, services] = await Promise.all([
         Promise.all(Array.from({ length: Math.ceil(siteIds.length / 300) }, (_, i) => adminDb.getAll(...siteIds.slice(i * 300, i * 300 + 300).map(id => adminDb.collection('sites').doc(id)))))
@@ -112,7 +112,7 @@ async function entreeEcheancier(contract: { id: string; siteIds?: string[]; acti
         adminDb.collection('services').where('contractId', '==', contract.id).get().then(s => docs<BillingService>(s)),
     ]);
     return {
-        contract: { id: contract.id, siteIds, activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType as never, startDate: contract.startDate, endDate: contract.endDate, billingSchedule: contract.billingSchedule },
+        contract: { id: contract.id, siteIds, activityIds: contract.activityIds ?? [], invoicingType: contract.invoicingType as never, startDate: contract.startDate, endDate: contract.endDate, terminationDate: contract.terminationDate, billingSchedule: contract.billingSchedule },
         sites, services, ...refs,
     } as BillingInput;
 }
