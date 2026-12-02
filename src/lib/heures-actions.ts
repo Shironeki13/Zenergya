@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { ciblesDuPerimetre, HORS_PERIMETRE } from '@/lib/auth/perimetre-cibles';
 import { adminDb } from '@/lib/firebase-admin';
 import type { SaisieHeures } from '@/lib/heures';
@@ -11,7 +11,9 @@ import { deciderHeures, deleteHeures, heuresAValider, importerHeures, listHeures
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const fail = (e: unknown): { success: false; error: string } => ({ success: false, error: e instanceof Error ? e.message : 'Opération impossible.' });
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x ?? null));
-const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promise<T>): Promise<Result<T>> => { try { return { success: true, data: plain(await f(await requireUser())) }; } catch (e) { return fail(e); } };
+/** Session et module requis (contrôle serveur des modules : lib/modules). */
+const requireUserModule = async (...m: [string, ...string[]]) => { const u = await requireUser(); exigerModule(u, ...m); return u; };
+const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promise<T>): Promise<Result<T>> => { try { return { success: true, data: plain(await f(await requireUserModule('travaux', 'heures'))) }; } catch (e) { return fail(e); } };
 
 /**
  * Périmètre : un utilisateur voit ses heures, celles de son équipe directe, et celles saisies sur une affaire ou un

@@ -60,31 +60,8 @@ export function filtrerPerimetre<T extends CollectionsPerimetre>(d: T, p: Perime
     };
 }
 
-// --- Modules ---
-
-export const MODULES = [
-    { id: 'contracts', label: 'Clients et contrats' }, { id: 'billing', label: 'Facturation et compteurs' }, { id: 'works', label: 'Travaux' },
-    { id: 'purchases', label: 'Achats' }, { id: 'settings', label: 'Paramétrage et imports' },
-] as const;
-export type ModuleId = typeof MODULES[number]['id'];
-
-/** Module requis par une adresse de l'application ; null : accessible à tous (tableau de bord, pilotage). */
-export function moduleDeRoute(pathname: string): ModuleId | 'admin' | null {
-    const debut = (...p: string[]) => p.some(x => pathname === x || pathname.startsWith(`${x}/`));
-    if (debut('/users', '/api-keys', '/admin/notifications')) return 'admin';
-    if (debut('/settings', '/imports')) return 'settings';
-    if (debut('/purchases')) return 'purchases';
-    if (debut('/works', '/quotes', '/projects', '/timesheets', '/library')) return 'works';
-    if (debut('/billing/suivi')) return null;
-    if (debut('/billing', '/invoices', '/credit-notes', '/meters')) return 'billing';
-    if (debut('/clients', '/contracts', '/sites', '/admin/validations')) return 'contracts';
-    return null;
-}
-
-export function accesRoute(pathname: string, modules: string[] | undefined, isAdmin: boolean): boolean {
-    const m = moduleDeRoute(pathname);
-    return isAdmin || m === null || (m !== 'admin' && !!modules?.includes(m));
-}
+// --- Modules : voir lib/modules (sous-modules, anciens droits) ---
+export { accesRoute } from '@/lib/modules';
 
 /** Collections à périmètre : le navigateur les obtient du serveur (filtrées), pas de la base directement. */
 export const COLLECTIONS_PERIMETRE = ['clients', 'contracts', 'sites', 'services', 'meters', 'contacts'] as const;

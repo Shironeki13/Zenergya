@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre, requireUserDans } from '@/lib/auth/perimetre-server';
 import { ajouterCommentaire, definirResponsable, alertesCompteurs, historiqueCommentaires, suiviFacturation, type NouveauCommentaire, type SuiviFacturation } from '@/services/pilotage-admin';
 import type { CommentaireSuivi } from '@/lib/pilotage/tcd';
@@ -13,7 +13,9 @@ const fail = (e: unknown): { success: false; error: string } => ({ success: fals
 
 export async function suiviFacturationAction(horizonJours: number): Promise<Result<SuiviFacturation>> {
     try {
-        const garde = gardePerimetre(await requireUser());
+        const u = await requireUser();
+        exigerModule(u, 'pilotage', 'suivi');
+        const garde = gardePerimetre(u);
         const s = await suiviFacturation(Math.min(Math.max(horizonJours, 7), 366));
         const visibles = await garde.clients();
         if (!visibles) return { success: true, data: s };
@@ -30,7 +32,9 @@ export async function suiviFacturationAction(horizonJours: number): Promise<Resu
 
 export async function alertesCompteursAction(): Promise<Result<{ today: string; alertes: Alerte[]; compteurs: number }>> {
     try {
-        const sites = await gardePerimetre(await requireUser()).ids('sites');
+        const u = await requireUser();
+        exigerModule(u, 'compteurs', 'alertes', 'compteurs');
+        const sites = await gardePerimetre(u).ids('sites');
         const a = await alertesCompteurs();
         return { success: true, data: sites ? { ...a, alertes: a.alertes.filter(x => sites.has(x.siteId)) } : a };
     } catch (e) { return fail(e); }
@@ -51,7 +55,9 @@ export async function definirResponsableAction(contractId: string, userId: strin
 /** Prévisionnel de facturation sur les mois à venir, limité aux clients du périmètre de l'utilisateur. */
 export async function previsionnelFacturationAction(nbMois = 12): Promise<Result<Previsionnel>> {
     try {
-        const garde = gardePerimetre(await requireUser());
+        const u = await requireUser();
+        exigerModule(u, 'pilotage', 'previsionnel');
+        const garde = gardePerimetre(u);
         const p = await previsionnelFacturation(nbMois);
         const visibles = await garde.clients();
         if (!visibles) return { success: true, data: p };
@@ -64,7 +70,9 @@ export async function previsionnelFacturationAction(nbMois = 12): Promise<Result
 /** Simulation de révision (variation des indices en %), limitée aux clients du périmètre de l'utilisateur. */
 export async function simulationRevisionAction(hypotheses: Record<string, number>): Promise<Result<SimulationRevision>> {
     try {
-        const garde = gardePerimetre(await requireUser());
+        const u = await requireUser();
+        exigerModule(u, 'pilotage', 'simulation');
+        const garde = gardePerimetre(u);
         const s = await simulationRevision(hypotheses);
         const visibles = await garde.clients();
         if (!visibles) return { success: true, data: s };

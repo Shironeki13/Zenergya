@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import type { SeuilsDerive } from '@/lib/energie/derives';
 import { derivesP1, enregistrerSeuils, type DerivesP1 } from '@/services/derives-p1-admin';
@@ -13,7 +13,7 @@ const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promis
 };
 
 export const derivesP1Action = async (): Promise<Result<DerivesP1>> => run(async u => {
-    if (!u.isAdmin && !u.profile.modules?.some(m => m === 'billing' || m === 'purchases')) throw new Error('Réservé aux modules Facturation et Achats.');
+    exigerModule(u, 'pilotage', 'derives');
     return derivesP1(await gardePerimetre(u).ids('sites'));
 });
 

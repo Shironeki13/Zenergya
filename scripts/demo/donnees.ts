@@ -157,11 +157,12 @@ const COMPTES = [
 ] as { id: string; email: string; name: string; firstName: string; roleId: string; managerId?: string; hourlyCost?: number; modules?: string[]; agence?: string; autoValidationLimit?: number; validationLimit?: number }[];
 
 async function comptes() {
-    await set('roles', 'demo-r-adv', { name: 'ADV', isAdmin: false });
-    await set('roles', 'demo-r-ctq', { name: 'Contrathèque', isAdmin: false, isContratheque: true });
+    // Modèles de droits par module (lib/modules), proposés aux utilisateurs de chaque rôle.
+    await set('roles', 'demo-r-adv', { name: 'ADV', isAdmin: false, modules: ['pilotage', 'clients', 'facturation', 'compteurs'] });
+    await set('roles', 'demo-r-ctq', { name: 'Contrathèque', isAdmin: false, isContratheque: true, modules: ['clients', 'facturation.factures', 'pilotage.suivi'] });
     await set('roles', 'demo-r-admin', { name: 'Administrateur', isAdmin: true });
-    await set('roles', 'demo-r-expl', { name: 'Exploitation', isAdmin: false });
-    await set('roles', 'demo-r-achats', { name: 'Achats', isAdmin: false, isAcheteur: true });
+    await set('roles', 'demo-r-expl', { name: 'Exploitation', isAdmin: false, modules: ['travaux', 'achats.commandes', 'compteurs'] });
+    await set('roles', 'demo-r-achats', { name: 'Achats', isAdmin: false, isAcheteur: true, modules: ['achats', 'travaux.affaires'] });
     for (const c of COMPTES) {
         const u = await adminAuth.createUser({ email: c.email, password: MOT_DE_PASSE, displayName: c.name });
         await set('users', c.id, {

@@ -13,7 +13,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'Zenergy',
+  title: 'Zenergya',
   description: 'Gérez vos contrats et votre facturation avec facilité.',
 };
 

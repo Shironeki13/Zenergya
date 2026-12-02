@@ -1,14 +1,16 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import type { Proposition } from '@/lib/contracts/propositions';
 import { lireProposition, listerPropositions, propositionVisible, refuserProposition } from '@/services/propositions-admin';
 
 /** Propositions de création : liste et revue (qui les voit) ; relecture (déposant, contrathèque) ; refus (contrathèque). */
 type Result<T> = { success: true; data: T } | { success: false; error: string };
+/** Session et module requis (contrôle serveur des modules : lib/modules). */
+const requireUserModule = async (...m: [string, ...string[]]) => { const u = await requireUser(); exigerModule(u, ...m); return u; };
 const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promise<T>): Promise<Result<T>> => {
-    try { return { success: true, data: JSON.parse(JSON.stringify(await f(await requireUser()))) as T }; }
+    try { return { success: true, data: JSON.parse(JSON.stringify(await f(await requireUserModule('clients', 'propositions')))) as T }; }
     catch (e) { return { success: false, error: e instanceof Error ? e.message : 'Opération impossible.' }; }
 };
 

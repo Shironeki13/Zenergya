@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import { budgetClient, enregistrerBudget, figerBudget, pilotageBudgets, suiviBudget, type BudgetDeContrat, type PilotageBudgets, type SuiviBudget } from '@/services/budgets-admin';
 
@@ -18,7 +18,7 @@ export const suiviBudgetAction = async (contractId: string, annee: number): Prom
     run(async u => { await gardePerimetre(u).exiger('contrat', String(contractId)); return suiviBudget(String(contractId), Number(annee)); });
 
 export const enregistrerBudgetAction = async (contractId: string, annee: number, lignes: unknown): Promise<Result<null>> => run(async u => {
-    if (!u.isAdmin && !u.profile.modules?.some(m => m === 'contracts' || m === 'billing')) throw new Error('Réservé aux modules Contrats et Facturation.');
+    exigerModule(u, 'pilotage', 'budgets');
     await gardePerimetre(u).exiger('contrat', String(contractId));
     await enregistrerBudget(String(contractId), Number(annee), lignes, u.email);
     return null;
@@ -33,7 +33,7 @@ export const figerBudgetAction = async (contractId: string, annee: number): Prom
 
 /** Pilotage des budgets : contrats du périmètre ; modules Contrats ou Facturation (ou administrateur). */
 export const pilotageBudgetsAction = async (annee: number, forcer = false): Promise<Result<PilotageBudgets>> => run(async u => {
-    if (!u.isAdmin && !u.profile.modules?.some(m => m === 'contracts' || m === 'billing')) throw new Error('Réservé aux modules Contrats et Facturation.');
+    exigerModule(u, 'pilotage', 'budgets');
     return pilotageBudgets(Number(annee), await gardePerimetre(u).ids('contracts'), forcer === true);
 });
 

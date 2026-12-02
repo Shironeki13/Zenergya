@@ -12,7 +12,7 @@ import { ai } from '@/ai/genkit';
 import { createCreditNote } from '@/services/firestore-admin';
 import { creditNoteAmounts } from '@/lib/credit-notes';
 import { archiveDocumentSafely } from '@/services/document-archive';
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import type { Invoice } from '@/lib/types';
 import { GenerateCreditNoteInputSchema, GenerateCreditNoteOutputSchema, type GenerateCreditNoteInput, type GenerateCreditNoteOutput } from '@/lib/types';
@@ -20,7 +20,9 @@ import { GenerateCreditNoteInputSchema, GenerateCreditNoteOutputSchema, type Gen
 
 export async function generateCreditNote(input: GenerateCreditNoteInput): Promise<GenerateCreditNoteOutput> {
   try {
-    const garde = gardePerimetre(await requireUser());
+    const u = await requireUser();
+    exigerModule(u, 'facturation', 'avoirs', 'factures');
+    const garde = gardePerimetre(u);
     for (const id of input?.invoiceIds ?? []) await garde.exiger('facture', String(id));
   } catch (error) {
     return { success: false, error: (error as Error).message };

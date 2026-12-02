@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import { encaisser, encours, type Encours } from '@/services/encours-admin';
 
@@ -10,7 +10,7 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
 const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promise<T>): Promise<Result<T>> => {
     try {
         const u = await requireUser();
-        if (!u.isAdmin && !u.profile.modules?.includes('billing')) throw new Error('Réservé aux utilisateurs du module Facturation.');
+        exigerModule(u, 'facturation', 'encours');
         return { success: true, data: JSON.parse(JSON.stringify(await f(u))) as T };
     } catch (e) { return { success: false, error: e instanceof Error ? e.message : 'Opération impossible.' }; }
 };

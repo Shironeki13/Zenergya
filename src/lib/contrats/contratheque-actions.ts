@@ -2,7 +2,7 @@
 
 import { gardePerimetre, requireUserDans } from '@/lib/auth/perimetre-server';
 import { ajouterAnnexe, documentsContrat, montantReviseContratheque, retirerAnnexe, type DocumentsContrat } from '@/services/contratheque-admin';
-import { requireAdmin, requireUser } from '@/lib/auth/server';
+import { exigerModule, requireAdmin, requireUser } from '@/lib/auth/server';
 import type { MontantPrestations } from '@/lib/contrats/contratheque';
 import type { AnnexeContrat } from '@/lib/types';
 
@@ -13,7 +13,7 @@ const fail = (e: unknown): { success: false; error: string } => ({ success: fals
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
 export async function documentsContratAction(contractId: string): Promise<Result<DocumentsContrat>> {
-    try { await requireUserDans('contrat', contractId); return { success: true, data: plain(await documentsContrat(contractId)) }; } catch (e) { return fail(e); }
+    try { exigerModule(await requireUserDans('contrat', contractId), 'clients', 'contratheque', 'contrats'); return { success: true, data: plain(await documentsContrat(contractId)) }; } catch (e) { return fail(e); }
 }
 
 export async function ajouterAnnexeAction(contractId: string, annexe: { nom: string; categorie?: string; url: string; fichier?: string }): Promise<Result<AnnexeContrat>> {
@@ -37,6 +37,7 @@ export async function retirerAnnexeAction(contractId: string, annexeId: string):
 export async function montantReviseAction(): Promise<Result<MontantPrestations>> {
     try {
         const u = await requireUser();
+        exigerModule(u, 'clients', 'contratheque');
         const clients = await gardePerimetre(u).clients();
         const aujourdhui = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
         return { success: true, data: plain(await montantReviseContratheque(clients ?? null, aujourdhui)) };

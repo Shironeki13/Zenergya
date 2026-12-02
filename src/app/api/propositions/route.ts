@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth/server';
+import { aAcces } from '@/lib/modules';
 import { deposerProposition } from '@/services/propositions-admin';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,7 @@ export const maxDuration = 120;
 export async function POST(request: NextRequest) {
     try {
         const user = await requireUser();
-        if (!user.isAdmin && !user.isContratheque && !user.profile.modules?.includes('contracts')) return NextResponse.json({ error: 'Réservé au module Contrats.' }, { status: 403 });
+        if (!user.isAdmin && !user.isContratheque && !aAcces(user.profile.modules, 'clients', 'propositions')) return NextResponse.json({ error: 'Réservé au module Contrats.' }, { status: 403 });
         const form = await request.formData();
         const fichier = form.get('fichier');
         const type = String(form.get('type') ?? 'pdf-prive');

@@ -1,7 +1,7 @@
 // Périmètre d'un utilisateur : société, agence, secteur ; filtrage des collections ; modules : npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PERIMETRE_TOTAL, accesRoute, clientsDuPerimetre, dansPerimetre, estTotal, filtrerPerimetre, moduleDeRoute } from '../src/lib/perimetre';
+import { PERIMETRE_TOTAL, accesRoute, clientsDuPerimetre, dansPerimetre, estTotal, filtrerPerimetre } from '../src/lib/perimetre';
 
 const lyon = { companyIds: ['*'], agencyIds: ['ag-lyon'], sectorIds: ['*'] };
 const lyonNord = { companyIds: ['zen'], agencyIds: ['ag-lyon'], sectorIds: ['se-ln'] };
@@ -32,8 +32,7 @@ test('filtrage : chaque objet suit son client (contrat, site, prestation, compte
     assert.deepEqual([...clientsDuPerimetre(D.clients, { companyIds: ['zen'], agencyIds: ['*'], sectorIds: ['se-p'] })], ['c2']);
 });
 
-test('modules : adresse → module ; administrateur : tout ; utilisateurs et clés API : administrateur seulement', () => {
-    assert.deepEqual(['/dashboard', '/billing/suivi', '/clients/abc', '/contracts', '/admin/validations', '/invoices/x', '/billing/p1', '/meters', '/quotes/1', '/projects', '/timesheets', '/purchases/nouvelle', '/settings', '/imports', '/users', '/api-keys'].map(moduleDeRoute),
-        [null, null, 'contracts', 'contracts', 'contracts', 'billing', 'billing', 'billing', 'works', 'works', 'works', 'purchases', 'settings', 'settings', 'admin', 'admin']);
+test('modules (anciens droits) : administrateur : tout ; utilisateurs et clés API : administrateur seulement', () => {
+    // Correspondance adresse → module et sous-modules : tests/modules.test.ts. Anciens droits encore lus :
     assert.deepEqual([accesRoute('/invoices', ['contracts'], false), accesRoute('/invoices', ['billing'], false), accesRoute('/dashboard', [], false), accesRoute('/users', ['settings'], false), accesRoute('/users', [], true), accesRoute('/purchases', undefined, false)], [false, true, true, false, true, false]);
 });

@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre, type GardePerimetre, type ObjetPerimetre } from '@/lib/auth/perimetre-server';
 import { adminDb } from '@/lib/firebase-admin';
 import type { Progress, Project, ProjectSituation } from '@/lib/projects/types';
@@ -19,6 +19,7 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
 async function run<T>(objets: [ObjetPerimetre, string][], action: (by: string, garde: GardePerimetre) => Promise<T>): Promise<Result<T>> {
     try {
         const user = await requireUser();
+        exigerModule(user, 'travaux', 'affaires', 'devis');
         const garde = gardePerimetre(user);
         for (const [type, id] of objets) await garde.exiger(type, id);
         return { success: true, data: await action(user.email, garde) };

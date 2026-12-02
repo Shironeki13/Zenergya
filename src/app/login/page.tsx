@@ -79,9 +79,9 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
-        <CardTitle className="text-3xl font-bold tracking-tight text-white mt-4">Zenergy</CardTitle>
+        <CardTitle className="text-3xl font-bold tracking-tight text-white mt-4">Zenergya</CardTitle>
         <CardDescription className="text-slate-300">
-          Entrez vos identifiants pour accéder à Zenergy
+          Entrez vos identifiants pour accéder à Zenergya
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -175,7 +175,7 @@ export default function LoginPage() {
       </CardContent>
       <CardFooter className="flex justify-center animate-in fade-in duration-1000 delay-700">
         <p className="text-xs text-slate-400">
-          © 2024 Zenergy. Tous droits réservés.
+          © 2024 Zenergya. Tous droits réservés.
         </p>
       </CardFooter>
     </Card>

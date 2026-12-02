@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import { creerContratAssistant, type ContratCree } from '@/services/contrat-assistant-admin';
 import type { Brouillon } from '@/lib/contracts/assistant';
@@ -11,6 +11,7 @@ import { exigerAcceptable, marquerAcceptee } from '@/services/propositions-admin
 export async function creerContratAction(b: Brouillon, propositionId?: string): Promise<{ success: true; data: ContratCree } | { success: false; error: string }> {
     try {
         const user = await requireUser();
+        exigerModule(user, 'clients', 'contrats');
         // Le contrat se crée pour un client du périmètre : client existant, ou nouveau client rattaché à une société, une agence et un secteur du périmètre.
         const garde = gardePerimetre(user);
         if (b?.client?.mode === 'existant') await garde.exiger('client', b.client.clientId);

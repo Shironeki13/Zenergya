@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash, randomUUID } from 'crypto';
 import { adminDb } from '@/lib/firebase-admin';
 import type { SessionUser } from '@/lib/auth/server';
+import { aAcces } from '@/lib/modules';
 import type { GardePerimetre } from '@/lib/auth/perimetre-server';
 import {
     contratsFournisseur, couverture, syntheseAnnuelle, type ContratFournisseur, type Energie, type LigneSynthese, type PeriodeFourniture, type PointImporte, type PointLivraison, type StatutCouverture,
@@ -18,7 +19,7 @@ const COLL = 'pointsLivraison';
 type PeriodeStockee = PeriodeFourniture & { source?: 'import' | 'saisie' };
 
 export function exigerAchatsEnergie(user: SessionUser): void {
-    if (!user.isAdmin && !user.profile.modules?.includes('purchases')) throw new Error('Réservé aux administrateurs et aux utilisateurs du module Achats.');
+    if (!user.isAdmin && !aAcces(user.profile.modules, 'achats', 'energie')) throw new Error('Réservé aux administrateurs et aux utilisateurs du module Achats (contrats d\'énergie).');
 }
 
 const idDe = (energie: string, pdl: string) => createHash('sha1').update(`${energie}|${pdl}`).digest('hex').slice(0, 24);

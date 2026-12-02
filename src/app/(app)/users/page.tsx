@@ -1,6 +1,7 @@
 
 'use client';
-import { MODULES } from '@/lib/perimetre';
+import { normaliserModules, resumeModules } from '@/lib/modules';
+import { ChoixModules } from '@/components/users/choix-modules';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -46,8 +47,9 @@ const RolesSection = () => {
     const [isAdminRole, setIsAdminRole] = useState(false);
     const [contrathequeRole, setContrathequeRole] = useState(false);
     const [acheteurRole, setAcheteurRole] = useState(false);
+    const [modulesRole, setModulesRole] = useState<string[]>([]);
 
-    const resetForm = () => { setName(''); setIsAdminRole(false); setContrathequeRole(false); setAcheteurRole(false); setEditingRole(null); };
+    const resetForm = () => { setName(''); setIsAdminRole(false); setContrathequeRole(false); setAcheteurRole(false); setModulesRole([]); setEditingRole(null); };
 
     const handleOpenDialog = (role: Role | null = null) => {
         setEditingRole(role);
@@ -55,6 +57,7 @@ const RolesSection = () => {
         setIsAdminRole(role?.isAdmin === true);
         setContrathequeRole(role?.isContratheque === true);
         setAcheteurRole(role?.isAcheteur === true);
+        setModulesRole(normaliserModules(role?.modules ?? []).filter(m => m !== 'pilotage' || (role?.modules ?? []).length > 0));
         setDialogOpen(true);
     };
 
@@ -64,10 +67,10 @@ const RolesSection = () => {
         setIsSubmitting(true);
         try {
             if (editingRole) {
-                await updateRole(editingRole.id, { name, isAdmin: isAdminRole, isContratheque: contrathequeRole, isAcheteur: acheteurRole });
+                await updateRole(editingRole.id, { name, isAdmin: isAdminRole, isContratheque: contrathequeRole, isAcheteur: acheteurRole, modules: modulesRole });
                 toast({ title: "Succès", description: "Rôle mis à jour." });
             } else {
-                await createRole({ name, isAdmin: isAdminRole, isContratheque: contrathequeRole, isAcheteur: acheteurRole });
+                await createRole({ name, isAdmin: isAdminRole, isContratheque: contrathequeRole, isAcheteur: acheteurRole, modules: modulesRole });
                 toast({ title: "Succès", description: "Rôle créé." });
             }
             await reloadData(['roles']);
@@ -138,7 +141,7 @@ const RolesSection = () => {
                     </Table>
                 </div>
                 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                    <DialogContent>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
                         <DialogHeader><DialogTitle>{editingRole ? "Modifier le rôle" : "Nouveau Rôle"}</DialogTitle></DialogHeader>
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="space-y-2"><Label htmlFor="roleName">Nom du Rôle</Label><Input id="roleName" value={name} onChange={e => setName(e.target.value)} required /></div>
@@ -162,6 +165,11 @@ const RolesSection = () => {
                                     <p className="text-xs text-muted-foreground">Valide les commandes d&apos;achat au-delà du seuil « achats » (après les responsables N+1 et N+2).</p>
                                 </div>
                                 <Switch id="roleAcheteur" checked={acheteurRole} onCheckedChange={setAcheteurRole} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Modèle de droits par module</Label>
+                                <p className="text-xs text-muted-foreground">Proposé aux utilisateurs de ce rôle (bouton « Appliquer le modèle du rôle » sur leur fiche), et appliqué à ceux qui n&apos;ont pas de droits propres.{isAdminRole ? ' Un administrateur a de toute façon accès à tout.' : ''}</p>
+                                <ChoixModules value={modulesRole} onChange={setModulesRole} disabled={isAdminRole} />
                             </div>
                             <DialogFooter>
                                 <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
@@ -200,8 +208,6 @@ const UsersSection = () => {
     const [selectedAgencyIds, setSelectedAgencyIds] = useState<string[]>([]);
     const [selectedSectorIds, setSelectedSectorIds] = useState<string[]>([]);
 
-    // Modules : chacun ouvre un groupe du menu et ses pages (lib/perimetre).
-    const availableModules = MODULES;
 
     const resetForm = () => {
         setName('');
@@ -230,7 +236,7 @@ const UsersSection = () => {
             setHourlyCost(user.hourlyCost ? String(user.hourlyCost).replace('.', ',') : '');
             setAutoValidation(typeof user.autoValidationLimit === 'number' ? String(user.autoValidationLimit).replace('.', ',') : '');
             setPlafond(typeof user.validationLimit === 'number' ? String(user.validationLimit).replace('.', ',') : '');
-            setSelectedModules(user.modules || []);
+            setSelectedModules(normaliserModules(user.modules));
             setSelectedCompanyIds(user.scope?.companyIds || []);
             setSelectedAgencyIds(user.scope?.agencyIds || []);
             setSelectedSectorIds(user.scope?.sectorIds || []);
@@ -401,7 +407,7 @@ const UsersSection = () => {
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="role">Rôle</Label>
-                                <Select onValueChange={setRoleId} value={roleId}>
+                                <Select onValueChange={v => { setRoleId(v); const r = roles.find(x => x.id === v); /* Droits encore vides : modèle du rôle. */ if (selectedModules.length === 0 && r?.modules?.length) setSelectedModules(normaliserModules(r.modules)); }} value={roleId}>
                                     <SelectTrigger><SelectValue placeholder="Sélectionner un rôle" /></SelectTrigger>
                                     <SelectContent>
                                         {roles.map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
@@ -438,27 +444,15 @@ const UsersSection = () => {
                             </div>
 
                             <div className="space-y-4 border-t pt-4">
-                                <h3 className="font-medium">Modules Accessibles</h3>
-                                <div className="flex flex-wrap gap-4">
-                                    {availableModules.map(module => (
-                                        <div key={module.id} className="flex items-center space-x-2">
-                                            <input
-                                                type="checkbox"
-                                                id={`module-${module.id}`}
-                                                checked={selectedModules.includes(module.id)}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) {
-                                                        setSelectedModules([...selectedModules, module.id]);
-                                                    } else {
-                                                        setSelectedModules(selectedModules.filter(id => id !== module.id));
-                                                    }
-                                                }}
-                                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                                            />
-                                            <Label htmlFor={`module-${module.id}`} className="font-normal cursor-pointer">{module.label}</Label>
-                                        </div>
-                                    ))}
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="font-medium">Modules accessibles</h3>
+                                    {(() => {
+                                        const r = roles.find(x => x.id === roleId);
+                                        return r?.modules?.length ? <Button type="button" variant="outline" size="sm" onClick={() => setSelectedModules(normaliserModules(r.modules))}>Appliquer le modèle du rôle « {r.name} »</Button> : null;
+                                    })()}
                                 </div>
+                                <p className="text-xs text-muted-foreground">Un module coché donne tout le module (y compris ses pages à venir) ; dépliez-le pour ne cocher que certaines parties. Contrôlé à l&apos;écran et sur le serveur. {resumeModules(selectedModules)}.</p>
+                                <ChoixModules value={selectedModules} onChange={setSelectedModules} />
                             </div>
 
                             <div className="space-y-4 border-t pt-4">

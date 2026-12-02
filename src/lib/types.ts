@@ -942,6 +942,8 @@ export type Role = {
     isContratheque?: boolean;
     /** Achats : valide les commandes au-delà du seuil « achats ». */
     isAcheteur?: boolean;
+    /** Modèle de droits par module (lib/modules) : proposé aux utilisateurs du rôle ; utilisé pour ceux qui n'ont pas de droits propres. */
+    modules?: string[];
 }
 
 export type UserScope = {

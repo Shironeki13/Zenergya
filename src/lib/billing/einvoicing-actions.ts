@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import { recomputeEInvoicingState, setEInvoicingStatus, type EInvoicingKind } from '@/services/firestore-admin';
 import type { EInvoicingStatus } from '@/lib/types';
@@ -32,12 +32,15 @@ export async function updateEInvoicingStatus(
     meta: { platformReference?: string; comment?: string } = {},
 ): Promise<BatchResult> {
     const user = await requireUser();
+    exigerModule(user, 'facturation', 'rfe', 'factures');
     const garde = gardePerimetre(user);
     return forEachTarget(targets, async t => { await garde.exiger(objet(t), t.id); return setEInvoicingStatus(t.kind, t.id, status, { ...meta, by: user.email }); });
 }
 
 /** Recalcule canal et adressage d'après la configuration actuelle (documents non encore transmis). */
 export async function recomputeEInvoicing(targets: EInvoicingTarget[]): Promise<BatchResult> {
-    const garde = gardePerimetre(await requireUser());
+    const u = await requireUser();
+    exigerModule(u, 'facturation', 'rfe', 'factures');
+    const garde = gardePerimetre(u);
     return forEachTarget(targets, async t => { await garde.exiger(objet(t), t.id); return recomputeEInvoicingState(t.kind, t.id); });
 }

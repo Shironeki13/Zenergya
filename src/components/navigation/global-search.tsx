@@ -9,6 +9,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useCollectionsPonctuelles, useData } from '@/context/data-context';
 import { navGroupsFor } from '@/components/navigation/nav-config';
+import { accesRoute } from '@/lib/modules';
 
 /**
  * Recherche globale (Ctrl+K ou ⌘K) : pages de l'application, clients, contrats, sites, compteurs et factures, par nom,
@@ -85,7 +86,10 @@ export function GlobalSearch() {
         { label: 'Sites', icon: MapPin, items: chercher(index.sites, q) },
         { label: 'Compteurs', icon: Gauge, items: chercher(index.compteurs, q) },
         { label: 'Factures', icon: FileText, items: factures.slice(0, PAR_RUBRIQUE) },
-    ].filter(r => r.items.length > 0), [index, q, factures]);
+    ]
+        // Droits par module : une rubrique n'apparaît que si l'utilisateur a accès à ses pages.
+        .filter(r => r.label === 'Pages' || accesRoute(({ Clients: '/clients', Contrats: '/contracts', Sites: '/sites', Compteurs: '/meters', Factures: '/invoices' } as Record<string, string>)[r.label] ?? '/', modules, toutVoir))
+        .filter(r => r.items.length > 0), [index, q, factures, modules, toutVoir]);
 
     const aller = (href: string) => { setOpen(false); router.push(href); };
 

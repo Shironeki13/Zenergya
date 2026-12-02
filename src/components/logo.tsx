@@ -20,7 +20,7 @@ export function Logo({ className }: { className?: string }) {
           <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="url(#logo-lightning-gradient)" />
         </svg>
       </div>
-      <span className="text-xl font-bold text-foreground">Zenergy</span>
+      <span className="text-xl font-bold text-foreground">Zenergya</span>
     </div>
   );
 }

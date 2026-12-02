@@ -1,4 +1,4 @@
-# **App Name**: Zenergy
+# **App Name**: Zenergya
 
 ## Core Features:
 

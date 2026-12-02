@@ -1,6 +1,6 @@
 'use server';
 
-import { requireAdmin, requireUser, type SessionUser } from '@/lib/auth/server';
+import { type SessionUser, exigerModule, requireAdmin, requireUser } from '@/lib/auth/server';
 import { ciblesDuPerimetre, HORS_PERIMETRE } from '@/lib/auth/perimetre-cibles';
 import type { CibleCommande, Commande, SeuilsValidation } from '@/lib/commandes';
 import {
@@ -13,7 +13,9 @@ import {
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const fail = (e: unknown): { success: false; error: string } => ({ success: false, error: e instanceof Error ? e.message : 'Opération impossible.' });
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
-const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promise<T>): Promise<Result<T>> => { try { return { success: true, data: plain(await f(await requireUser())) }; } catch (e) { return fail(e); } };
+/** Session et module requis (contrôle serveur des modules : lib/modules). */
+const requireUserModule = async (...m: [string, ...string[]]) => { const u = await requireUser(); exigerModule(u, ...m); return u; };
+const run = async <T,>(f: (u: Awaited<ReturnType<typeof requireUser>>) => Promise<T>): Promise<Result<T>> => { try { return { success: true, data: plain(await f(await requireUserModule('achats', 'commandes'))) }; } catch (e) { return fail(e); } };
 
 /**
  * Périmètre : un utilisateur voit une commande s'il en est le demandeur ou un valideur désigné, ou si l'une de ses

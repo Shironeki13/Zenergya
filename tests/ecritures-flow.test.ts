@@ -13,7 +13,7 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('À lancer via « npm 
 const set = (c: string, id: string, data: object) => adminDb.collection(c).doc(id).set(data);
 const lu = async (c: string, id: string) => (await adminDb.collection(c).doc(id).get());
 const u = (id: string, agencyIds: string[], droits: Partial<SessionUser> = {}): SessionUser =>
-    ({ uid: id, email: `${id}@v.fr`, isAdmin: false, isContratheque: false, isAcheteur: false, profile: { id, name: id, email: `${id}@v.fr`, scope: { companyIds: ['*'], agencyIds, sectorIds: ['*'] } } as never, ...droits });
+    ({ uid: id, email: `${id}@v.fr`, isAdmin: false, isContratheque: false, isAcheteur: false, profile: { id, name: id, email: `${id}@v.fr`, scope: { companyIds: ['*'], agencyIds, sectorIds: ['*'] }, modules: ['clients', 'compteurs', 'facturation', 'travaux'] } as never, ...droits });
 const lyon = u('ec-lyon', ['ec-ag-lyon']), admin = u('ec-adm', [], { isAdmin: true });
 const L = { companyId: 'ec-co', agencyId: 'ec-ag-lyon', sectorId: 'ec-se-l' }, P = { companyId: 'ec-co', agencyId: 'ec-ag-paris', sectorId: 'ec-se-p' };
 
@@ -152,4 +152,15 @@ test('contrat validé : champs contractuels et statut réservés à la contrath�
     await set('contracts', 'ec-kref', { clientId: 'ec-cl', label: 'Refusé', status: 'Brouillon', validationStatus: 'refused', refusalReason: 'Dates' });
     await ecrire('updateClientAndContract', ['ec-kref', 'ec-cl', { ...formulaire, label: 'Corrigé', endDate: '2032-01-01' }], lyon);
     assert.deepEqual([(await k('ec-kref')).label, (await k('ec-kref')).validationStatus, (await k('ec-kref')).refusalReason], ['Corrigé', 'pending_validation', '']);
+});
+
+test('modules : une écriture hors des modules de l\'utilisateur est refusée au serveur ; un sous-module suffit', async () => {
+    const seulTravaux = u('mod-trav', ['*']);
+    seulTravaux.profile.modules = ['travaux'];
+    await assert.rejects(ecrire('createClient', [{ name: 'Refusé', companyId: 'x' }], seulTravaux), /Accès refusé : réservé au module « Clients et contrats »/);
+    await assert.rejects(ecrire('updateInvoiceStatus', ['nimporte', 'paid'], seulTravaux), /réservé au module « Facturation »/);
+    const sousModule = u('mod-sites', ['*']);
+    sousModule.profile.modules = ['clients.sites'];
+    // Un sous-module du module suffit à passer le contrôle des modules (le périmètre et les garde-fous restent).
+    await assert.rejects(ecrire('updateSite', ['site-inexistant', { name: 'x' }], sousModule), (e: Error) => !/Accès refusé/.test(e.message));
 });

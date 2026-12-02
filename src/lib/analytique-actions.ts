@@ -1,6 +1,6 @@
 'use server';
 
-import { requireAdmin, requireUser } from '@/lib/auth/server';
+import { exigerModule, requireAdmin, requireUser } from '@/lib/auth/server';
 import { gardePerimetre, requireUserDans } from '@/lib/auth/perimetre-server';
 import type { NiveauAnalytique } from '@/lib/analytique';
 import {
@@ -41,7 +41,9 @@ export async function setAnalytiqueParSiteAction(contractId: string, actif: bool
 
 export async function suiviVentesAction(debut: string, fin: string): Promise<Result<SuiviVentes>> {
     try {
-        const visibles = await gardePerimetre(await requireUser()).clients();
+        const u = await requireUser();
+        exigerModule(u, 'facturation', 'analytique');
+        const visibles = await gardePerimetre(u).clients();
         const s = await suiviVentes(debut, fin);
         if (!visibles) return { success: true, data: plain(s) };
         // Périmètre : seules les lignes dont l'analytique désigne un client du périmètre (les lignes sans analytique ne sont pas attribuables).

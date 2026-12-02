@@ -4,7 +4,7 @@ import {
     Network, ShoppingCart, Clock, BellRing, Contact, HandCoins, Wallet, TrendingDown, Sparkles, type LucideIcon,
 } from 'lucide-react';
 
-import { accesRoute } from '@/lib/perimetre';
+import { accesRoute } from '@/lib/modules';
 /**
  * Navigation de l'application, organisée par métier : une seule source pour le menu, le fil d'Ariane et la recherche
  * globale (pages).

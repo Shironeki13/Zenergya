@@ -11,7 +11,7 @@ import { UserNav } from '@/components/user-nav';
 import { Logo } from '@/components/logo';
 import { useData } from '@/context/data-context';
 import { usePathname, useRouter } from 'next/navigation';
-import { accesRoute } from '@/lib/perimetre';
+import { accesRoute } from '@/lib/modules';
 import { AccesRefuse } from '@/components/perimetre/acces';
 import { EVENEMENT_HORS_PERIMETRE } from '@/services/lecture';
 import { AppSidebar } from '@/components/navigation/app-sidebar';

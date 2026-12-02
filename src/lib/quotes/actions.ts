@@ -1,6 +1,6 @@
 'use server';
 
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import type { Quote } from '@/lib/quotes/types';
 import type { QuoteBillingRequest } from '@/lib/quotes/billing';
@@ -20,6 +20,7 @@ export type QuoteActionResult = { success: true; quote: Quote } | { success: fal
 async function run(id: string, action: (by: string) => Promise<Quote>): Promise<QuoteActionResult> {
     try {
         const user = await requireUser();
+        exigerModule(user, 'travaux', 'devis', 'affaires');
         await gardePerimetre(user).exiger('devis', id);
         return { success: true, quote: await action(user.email) };
     } catch (error) {
@@ -53,6 +54,7 @@ export async function invoiceQuoteAction(id: string, request: QuoteBillingReques
     Promise<{ success: true; invoiceId: string; invoiceNumber: string } | { success: false; error: string }> {
     try {
         const user = await requireUser();
+        exigerModule(user, 'travaux', 'devis', 'affaires');
         await gardePerimetre(user).exiger('devis', id);
         return { success: true, ...(await invoiceQuote(id, request, user.email)) };
     } catch (error) {

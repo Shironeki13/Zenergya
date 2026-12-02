@@ -16,7 +16,7 @@ import { getContract } from '@/services/firestore-admin';
 import { emettreParSite } from '@/services/emission-par-site-admin';
 import { archiveDocumentSafely } from '@/services/document-archive';
 import { toDay } from '@/lib/services/site-amounts';
-import { requireUser } from '@/lib/auth/server';
+import { exigerModule, requireUser } from '@/lib/auth/server';
 import { gardePerimetre } from '@/lib/auth/perimetre-server';
 import { GenerateInvoiceInputSchema, GenerateInvoiceOutputSchema, type GenerateInvoiceInput, type GenerateInvoiceOutput } from '@/lib/types';
 
@@ -24,7 +24,9 @@ import { GenerateInvoiceInputSchema, GenerateInvoiceOutputSchema, type GenerateI
 // This is the exported function that the UI will call.
 export async function generateInvoice(input: GenerateInvoiceInput): Promise<GenerateInvoiceOutput> {
   try {
-    await gardePerimetre(await requireUser()).exiger('contrat', String(input?.contractId ?? ''));
+    const user = await requireUser();
+    exigerModule(user, 'facturation', 'manuelle', 'groupee');
+    await gardePerimetre(user).exiger('contrat', String(input?.contractId ?? ''));
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }

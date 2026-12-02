@@ -1,5 +1,5 @@
 import 'server-only';
-import { MODULES } from '@/lib/perimetre';
+import { MODULES_ARBRE, TOUS_LES_MODULES, aAcces, normaliserModules } from '@/lib/modules';
 import { cookies } from 'next/headers';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import type { User } from '@/lib/types';
@@ -25,7 +25,7 @@ export class AuthError extends Error {
     }
 }
 
-const ALL_MODULES = MODULES.map(m => m.id as string);
+const ALL_MODULES = TOUS_LES_MODULES;
 
 /**
  * Emails toujours administrateurs, même sans fiche dans `users`.
@@ -91,10 +91,12 @@ export async function resolveAppUser(uid: string, email: string | undefined, dis
     let isContratheque = isBootstrapAdmin;
     let isAcheteur = isBootstrapAdmin;
     let roleName: string | undefined;
+    let modulesDuRole: string[] | undefined;
     if (data.roleId) {
         const roleSnap = await adminDb.collection('roles').doc(data.roleId).get();
         if (roleSnap.exists) {
             roleName = roleSnap.get('name');
+            modulesDuRole = roleSnap.get('modules') as string[] | undefined;
             isAdmin = isAdmin || roleSnap.get('isAdmin') === true;
             isContratheque = isContratheque || roleSnap.get('isContratheque') === true;
             isAcheteur = isAcheteur || roleSnap.get('isAcheteur') === true;
@@ -118,7 +120,8 @@ export async function resolveAppUser(uid: string, email: string | undefined, dis
             roleId: data.roleId,
             roleName: roleName ?? data.roleName,
             managerId: data.managerId ?? null,
-            modules: data.modules || [],
+            // Droits de l'utilisateur ; sans droits propres, ceux du modèle de son rôle.
+            modules: normaliserModules(Array.isArray(data.modules) ? data.modules : modulesDuRole ?? []),
             scope: data.scope || { companyIds: [], agencyIds: [], sectorIds: [] },
         },
     };
@@ -144,7 +147,7 @@ export async function syncClaims(uid: string, user: SessionUser | null): Promise
     const zen = user !== null;
     const admin = user?.isAdmin === true;
     // `param` : module « Paramétrage » — autorise l'écriture des référentiels (règles Firestore).
-    const param = admin || user?.profile.modules?.includes('settings') === true;
+    const param = admin || aAcces(user?.profile.modules, 'parametrage', 'parametrage');
 
     if (current.zen === zen && (current.admin === true) === admin && (current.param === true) === (zen && param)) return false;
 
@@ -188,5 +191,23 @@ export async function requireAdmin(): Promise<SessionUser> {
 export async function requireContratheque(): Promise<SessionUser> {
     const user = await requireUser();
     if (!user.isContratheque && !user.isAdmin) throw new AuthError(403, 'Réservé à la contrathèque et aux administrateurs.');
+    return user;
+}
+
+/**
+ * Contrôle serveur des modules : l'utilisateur a-t-il le module (entier) ou l'un des sous-modules donnés ? Sinon,
+ * refus (403). Les administrateurs ont tout.
+ */
+export function exigerModule(user: SessionUser, module: string, ...sous: string[]): void {
+    if (user.isAdmin || aAcces(user.profile.modules, module, ...sous)) return;
+    const m = MODULES_ARBRE.find(x => x.id === module);
+    const libelles = sous.map(id => m?.sous.find(x => x.id === id)?.label ?? id);
+    throw new AuthError(403, `Accès refusé : réservé au module « ${m?.label ?? module} »${libelles.length ? ` (${libelles.join(' ou ')})` : ''}.`);
+}
+
+/** Session requise et module (ou sous-module) autorisé. */
+export async function requireModule(module: string, ...sous: string[]): Promise<SessionUser> {
+    const user = await requireUser();
+    exigerModule(user, module, ...sous);
     return user;
 }

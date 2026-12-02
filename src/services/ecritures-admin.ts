@@ -1,4 +1,5 @@
 import 'server-only';
+import { MODULES_ARBRE, aAcces } from '@/lib/modules';
 import { notifierDocument } from '@/services/notifications-contrats';
 import type { NatureDocument } from '@/lib/notifications/modeles';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -802,8 +803,25 @@ function ranimer(v: unknown): unknown {
     return v;
 }
 
+/** Module requis par chaque écriture (l'un des modules listés, entier ou en partie) : contrôle serveur des modules. */
+const MODULE_ECRITURE: Record<NomEcriture, string[]> = {
+    createClient: ['clients'], createProspect: ['clients'], updateClient: ['clients'], deleteClient: ['clients'],
+    createSite: ['clients'], updateSite: ['clients'], deleteSite: ['clients'], batchCreateSites: ['clients'],
+    updateContract: ['clients'], updateClientAndContract: ['clients'],
+    createService: ['clients'], updateService: ['clients'], deleteService: ['clients'],
+    createAmendment: ['clients'], createTrusteeChange: ['clients'], createTermination: ['clients'], createRenewal: ['clients'], createBeChange: ['clients'],
+    createInterest: ['clients'], updateInterest: ['clients'], deleteInterest: ['clients'], createSettlement: ['clients'], updateSettlement: ['clients'], deleteSettlement: ['clients'],
+    createMeter: ['compteurs', 'clients'], updateMeter: ['compteurs', 'clients'], deleteMeter: ['compteurs', 'clients'],
+    updateInvoiceStatus: ['facturation'], deleteProformaInvoice: ['facturation'],
+    createQuote: ['travaux'], updateQuoteDraft: ['travaux'], deleteQuoteDraft: ['travaux'],
+};
+
 export async function ecrire(nom: string, args: unknown[], user: SessionUser): Promise<unknown> {
     if (!Object.prototype.hasOwnProperty.call(ECRITURES, nom)) throw new Error('Écriture inconnue.');
+    const modules = MODULE_ECRITURE[nom as NomEcriture] ?? [];
+    if (!user.isAdmin && modules.length && !modules.some(m => aAcces(user.profile.modules, m))) {
+        throw new Error(`Accès refusé : réservé au module « ${modules.map(m => MODULES_ARBRE.find(x => x.id === m)?.label ?? m).join(' » ou « ')} ».`);
+    }
     const e: Ecriture = ECRITURES[nom as NomEcriture];
     const a = ranimer(Array.isArray(args) ? args : []) as unknown[];
     const c: Ctx = { garde: gardePerimetre(user), user };
