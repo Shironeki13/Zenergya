@@ -96,10 +96,10 @@ const externalRef = (what: string): ImportField => ({
     help: `Code ${what} dans un autre système (ancienne codification). Retrouve ${what === 'du client' ? 'la fiche' : 'l\'élément'} au réimport et permet de le désigner dans les autres fichiers. Unique.`,
 });
 
-/** Code analytique externe (outil comptable) : remplace le code généré par Zenergya pour ce niveau. */
+/** Code analytique externe (outil comptable) : remplace le code Zenergya de ce niveau seulement. */
 const analyticExternal = (niveau: string): ImportField => ({
     key: 'analyticExternal', label: 'Analytique externe', type: 'text', aliases: ['code analytique externe', 'analytique', 'otp'], example: '',
-    help: `Code analytique ${niveau} dans votre outil comptable. Il remplace le code généré par Zenergya ; les niveaux en dessous en héritent. Vide : inchangé.`,
+    help: `Code analytique ${niveau} dans votre outil comptable. Il remplace le code Zenergya de ce niveau seulement (numéro sans séparateur). Vide : inchangé.`,
 });
 
 const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'usage' | 'cles'>> = {
@@ -233,7 +233,7 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             + 'Sans aucune de ces clés, un site du même client à la même adresse est un doublon probable : ligne refusée.',
         fields: [
             { key: 'code', label: 'Code site', type: 'text', aliases: ['sit'], help: 'Vide pour une création (attribué : SIT-00001).' },
-            externalRef('du site'),
+            externalRef('du site'), analyticExternal('du site (contrats avec analytique par site)'),
             { key: 'client', label: 'Client', type: 'text', required: 'create', example: 'CLI-00012', help: 'Code client (CLI-…), SIRET ou réf. externe du client.' },
             {
                 key: 'contract', label: 'Contrat', type: 'text', example: 'CTN-00034',

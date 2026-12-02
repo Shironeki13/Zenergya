@@ -76,8 +76,8 @@ test('suivi analytique : achats de la période = lignes des commandes engagées 
     const s = await suiviVentes('2026-01-01', '2026-01-31');
     const miens = s.achats.filter(l => l.analytique?.axes.projectId === 'rt-aff');
     assert.deepEqual(miens.map(l => [l.document.replace(/\d{4}$/, 'n'), l.montant, l.analytique!.code]).sort(), [
-        ['Heures — Technicien', 300, 'RTB-LYO-LN-CLI08001-AFF20260001'], ['Heures — Technicien', 320, 'RTB-LYO-LN-CLI08001-AFF20260001'],
-        ['RTB-CMD2026-n', 120, 'RTB-LYO-LN-CLI08001-AFF20260001'], ['RTB-CMD2026-n', 3400, 'RTB-LYO-LN-CLI08001-AFF20260001']]);   // ni la commande à valider, ni le brouillon
+        ['Heures — Technicien', 300, 'AFF20260001'], ['Heures — Technicien', 320, 'AFF20260001'],
+        ['RTB-CMD2026-n', 120, 'AFF20260001'], ['RTB-CMD2026-n', 3400, 'AFF20260001']]);   // ni la commande à valider, ni le brouillon
     assert.ok(s.totalAchats >= 4140);
     assert.equal((await suiviVentes('2026-02-01', '2026-02-28')).achats.filter(l => l.analytique?.axes.projectId === 'rt-aff').length, 0);
 });

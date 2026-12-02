@@ -205,7 +205,9 @@ export function reprendre(p: {
             const rev = c.revisions?.[l.activite];
             const indicesBase = rev ? (lot && rev.indicesBaseParLot?.[lot]) || rev.indicesBase : '';
             tables.prestations.push({
-                externalRef: `CMI-${l.contrat}`, site: `CMI-${l.numeroClient}`, activity: c.activites[l.activite] ?? l.activite, label: l.descriptif.replace(/\s+/g, ' ').trim().slice(0, 120),
+                externalRef: `CMI-${l.contrat}`, site: `CMI-${l.numeroClient}`, activity: c.activites[l.activite] ?? l.activite,
+                // Code analytique de la prestation : son code eOTP CMI (celui du contrat en est la racine).
+                ...(l.eotp?.trim() && { analyticExternal: l.eotp.trim() }), label: l.descriptif.replace(/\s+/g, ' ').trim().slice(0, 120),
                 startDate: depart, endDate: fin, price: num(rev?.depuisBase ? l.montantBase : l.montantAnnuel), schedule: periodicite ?? '', term: l.terme === 'Echu' ? c.termes.echu : c.termes.echoir,
                 vatRate: tva.tva ?? '', vatSplit: tva.ventilation ?? '', isActive: 'oui',
                 comment: `Reprise CMI : contrat ${l.contrat}, montant de base ${num(l.montantBase)} €, augmentation cumulée ${l.augmentation ?? 0} % — ${rev ? `révision ${rev.regle} du contrat à partir du ${rev.depuisBase ? 'prix de base du marché' : 'prix actuel'} (indices de base ${indicesBase})` : 'révision à paramétrer (formule et indices de base absents de CMI)'}.`,

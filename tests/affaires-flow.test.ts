@@ -55,12 +55,12 @@ test('P5 : affaire créée à l\'acceptation (facturation directe), budget par n
     // Vente 1 400 + 700 ; déboursé 1 000 + 450.
     assert.deepEqual([p.budget!.vente, p.budget!.cout, p.budget!.parNature.FOURNITURE, p.budget!.parNature.MAIN_OEUVRE, p.budget!.heures, p.budget!.marge], [2100, 1450, 1000, 450, 10, 650]);
     const seg = p.code.slice(p.code.indexOf('AFF')).replace(/-/g, '');
-    assert.equal(p.analyticCode, `TRV-LYO-LN-CLI07001-${seg}`);
+    assert.equal(p.analyticCode, seg);
     // Facturation directe toujours possible (acompte), et la ligne porte le code et les axes de l'affaire.
     const { invoiceId } = await invoiceQuote(id, { kind: 'acompte', percent: 30 });
     const f = await facture(invoiceId);
     assert.equal(f.projectId, affaireId);
-    assert.deepEqual([f.lineItems[0].analytique.code, f.lineItems[0].analytique.axes.affaire, f.lineItems[0].analytique.axes.activite, f.lineItems[0].analytique.axes.projectId], [`TRV-LYO-LN-CLI07001-${seg}`, seg, 'P5', affaireId]);
+    assert.deepEqual([f.lineItems[0].analytique.code, f.lineItems[0].analytique.axes.affaire, f.lineItems[0].analytique.axes.activite, f.lineItems[0].analytique.axes.projectId], [seg, seg, 'P5', affaireId]);
     // Idempotent.
     assert.equal((await createDirectProject(id)).id, affaireId);
 });

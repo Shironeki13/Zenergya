@@ -4,7 +4,7 @@ import { requireAdmin, requireUser } from '@/lib/auth/server';
 import { gardePerimetre, requireUserDans } from '@/lib/auth/perimetre-server';
 import type { NiveauAnalytique } from '@/lib/analytique';
 import {
-    analytiqueClient, analytiqueContrat, reaffecterAnalytique, setAnalytiqueExterne, suiviVentes, type AnalytiqueContrat, type SuiviVentes,
+    analytiqueClient, analytiqueContrat, reaffecterAnalytique, setAnalytiqueExterne, setAnalytiqueParSite, suiviVentes, type AnalytiqueContrat, type SuiviVentes,
 } from '@/services/analytique-admin';
 
 /** Analytique : consultation et code externe pour tout utilisateur ; réaffectation réservée aux administrateurs. */
@@ -22,11 +22,16 @@ export async function getAnalytiqueClientAction(clientId: string): Promise<Resul
 }
 
 export async function setAnalytiqueExterneAction(niveau: NiveauAnalytique, id: string, valeur: string): Promise<Result<null>> {
-    try { const u = await requireUserDans(niveau === 'client' ? 'client' : niveau === 'contrat' ? 'contrat' : 'prestation', id); await setAnalytiqueExterne(niveau, id, valeur, u.email); return { success: true, data: null }; } catch (e) { return fail(e); }
+    try { const u = await requireUserDans(niveau === 'client' ? 'client' : niveau === 'contrat' ? 'contrat' : niveau === 'site' ? 'site' : 'prestation', id); await setAnalytiqueExterne(niveau, id, valeur, u.email); return { success: true, data: null }; } catch (e) { return fail(e); }
 }
 
-export async function reaffecterAnalytiqueAction(contractId: string, motif: string, client: boolean): Promise<Result<null>> {
-    try { const u = await requireAdmin(); await reaffecterAnalytique(contractId, motif, u.email, { client }); return { success: true, data: null }; } catch (e) { return fail(e); }
+export async function reaffecterAnalytiqueAction(contractId: string, motif: string): Promise<Result<null>> {
+    try { const u = await requireAdmin(); await reaffecterAnalytique(contractId, motif, u.email); return { success: true, data: null }; } catch (e) { return fail(e); }
+}
+
+/** Analytique par site d'un contrat (code de chaque site sur les lignes de facture). */
+export async function setAnalytiqueParSiteAction(contractId: string, actif: boolean): Promise<Result<null>> {
+    try { await requireUserDans('contrat', contractId); await setAnalytiqueParSite(contractId, actif); return { success: true, data: null }; } catch (e) { return fail(e); }
 }
 
 export async function suiviVentesAction(debut: string, fin: string): Promise<Result<SuiviVentes>> {

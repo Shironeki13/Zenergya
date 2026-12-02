@@ -50,7 +50,7 @@ test('sous le seuil : autovalidée à la soumission, numéro, analytique de l\'a
     const s = await soumettreCommande(c.id, tech);
     assert.match(s.number!, /^CMD-CMD2026-\d{4}$/);
     assert.deepEqual([s.status, s.autoValidee, s.etapes], ['validee', true, []]);
-    assert.deepEqual([s.lines[0].analytique!.code, s.lines[0].analytique!.axes.affaire, s.lines[0].cible.libelle], ['CMD-LYO-LN-CLI06001-AFF20260001', 'AFF20260001', 'CMD-AFF2026-0001 — Rénovation']);
+    assert.deepEqual([s.lines[0].analytique!.code, s.lines[0].analytique!.axes.affaire, s.lines[0].cible.libelle], ['AFF20260001', 'AFF20260001', 'CMD-AFF2026-0001 — Rénovation']);
     await assert.rejects(saveCommande({ id: c.id, companyId: 'cm-co', supplierId: frn, title: 'x', date: '2026-11-10', lines: [ligne('a', 1, 1)] }, tech), /plus modifiable/);
 });
 

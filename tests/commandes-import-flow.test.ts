@@ -65,11 +65,11 @@ test('import : « validée » entre validée sans circuit, « brouillon » suit 
     const [validee, brouillon] = (await miennes()).sort((a, b) => a.externalRef!.localeCompare(b.externalRef!));
     assert.match(validee.number!, /^CIM-CMD2026-\d{4}$/);
     assert.deepEqual([validee.status, validee.importee, validee.autoValidee, validee.etapes, validee.requesterId, validee.importedBy, validee.totalHT, validee.lines.length], ['validee', true, false, [], 'ci-tech', 'ci-ach@v.fr', 9500.5, 2]);
-    assert.deepEqual(validee.lines.map(l => [l.nature, l.analytique!.code]), [['FOURNITURE', 'CIM-LYO-LN-CLI09001-AFF20260001'], ['SOUS_TRAITANCE', 'CIM-LYO-LN-CLI09001-AFF20260001']]);
+    assert.deepEqual(validee.lines.map(l => [l.nature, l.analytique!.code]), [['FOURNITURE', 'AFF20260001'], ['SOUS_TRAITANCE', 'AFF20260001']]);
     assert.deepEqual([brouillon.status, brouillon.number, brouillon.requesterId, brouillon.totalHT, brouillon.externalRef], ['brouillon', undefined, 'ci-tech', 860, 'BC-2']);
     // Le brouillon importé suit le circuit : soumis par son demandeur, validé par son N+1.
     const soumise = await soumettreCommande(brouillon.id, tech);
-    assert.deepEqual([soumise.status, soumise.etapes.map(e => e.approverId), soumise.lines[0].analytique!.code], ['a_valider', ['ci-chef'], 'CIM-LYO-LN-CLI09001-CTN09001-P2']);
+    assert.deepEqual([soumise.status, soumise.etapes.map(e => e.approverId), soumise.lines[0].analytique!.code], ['a_valider', ['ci-chef'], 'CTN09001']);
     assert.equal((await deciderCommande(brouillon.id, 'validee', '', chef)).status, 'validee');
     // Réimport du même fichier, avec une nouvelle commande.
     const encore = await importerCommandes([...table, ['BC-6', '2026-01-12', codeFrn, 'Benne', 'ci-tech@v.fr', '', 'Benne', 'Divers', '1', '120', 'CIM-AFF2026-0001', '', '']], 'ci-co', acheteuse, true);

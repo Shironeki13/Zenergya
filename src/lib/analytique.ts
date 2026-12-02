@@ -1,14 +1,13 @@
 /**
- * Analytique (logique pure) : un code par niveau de la pyramide client → contrat → prestation, qui se lit de gauche à
- * droite : société - agence - secteur - client - contrat - activité (ex. « ZEN-LYO-LN-CLI00012-CTN00034-P2 »).
+ * Analytique (logique pure) : un code court par niveau, sans répéter les niveaux du dessus : client (« CLI00012 »),
+ * contrat (« CTN00034 »), prestation (« PRS00187 », une par prestation) et, en option sur le contrat, site
+ * (« SIT00045 »). Travaux : l'affaire (« AFF… ») tient la place du contrat.
  *
- * - Code **généré** par Zenergya à partir des codes du référentiel, **figé** (enregistré) sur le client, le contrat et
- *   la prestation : un changement d'agence ou de secteur ne le modifie pas tout seul (réaffectation explicite).
- * - Code **externe** (outil comptable) saisi à n'importe quel niveau : il devient le code effectif du niveau, et les
- *   niveaux en dessous en héritent en y ajoutant leur segment, sauf s'ils ont leur propre code externe.
- * - Chaque ligne de facture, d'avoir (puis de commande) garde le code effectif et les axes : ventes et achats se
- *   totalisent par code ou par axe, et l'historique ne bouge pas.
- * Le site n'est pas dans le code (une prestation a un code pour tous ses sites) : c'est un axe de la ligne.
+ * - Code **Zenergya** : le numéro de l'élément sans séparateur (numéros attribués une fois pour toutes, donc stables).
+ * - Code **externe** (outil comptable) saisi à n'importe quel niveau : il remplace le code Zenergya de ce niveau seul.
+ * - Chaque ligne de facture, d'avoir, de commande ou d'heures garde les codes de ses niveaux et les axes (société,
+ *   agence, secteur, client, contrat, activité, site) : ventes et achats se totalisent par code ou par axe, et
+ *   l'historique ne bouge pas.
  */
 
 /** Segment d'un code : majuscules, sans accent ni séparateur (« CLI-00012 » → « CLI00012 », « Lyon Nord » → « LYONNORD »). */
@@ -27,64 +26,46 @@ export function proposerCodeCourt(nom: string): string {
     return (mots[0] ?? '').slice(0, 3);
 }
 
-export type NiveauAnalytique = 'client' | 'contrat' | 'prestation';
-export const LIBELLE_NIVEAU: Record<NiveauAnalytique, string> = { client: 'client', contrat: 'contrat', prestation: 'prestation' };
+export type NiveauAnalytique = 'client' | 'contrat' | 'prestation' | 'site';
+export const LIBELLE_NIVEAU: Record<NiveauAnalytique, string> = { client: 'client', contrat: 'contrat', prestation: 'prestation', site: 'site' };
 
-/** Codes du référentiel d'où se génère le code ; vide ou absent : segment manquant. */
-export type SegmentsAnalytiques = { societe?: string | null; agence?: string | null; secteur?: string | null; client?: string | null; contrat?: string | null; activite?: string | null };
-const ORDRE: (keyof SegmentsAnalytiques)[] = ['societe', 'agence', 'secteur', 'client', 'contrat', 'activite'];
-const LIBELLE_SEGMENT: Record<keyof SegmentsAnalytiques, string> = {
-    societe: 'code de la société', agence: 'code de l\'agence', secteur: 'code du secteur', client: 'code du client', contrat: 'numéro du contrat', activite: 'code de l\'activité',
-};
-const JUSQUA: Record<NiveauAnalytique, number> = { client: 4, contrat: 5, prestation: 6 };
+/** Code Zenergya d'un niveau : son numéro sans séparateur (« CLI-00012 » → « CLI00012 ») ; null s'il n'en a pas. */
+export const codeGenere = (numero: unknown): string | null => segment(numero) || null;
 
-/** Code généré d'un niveau, ou ce qui manque pour le générer. */
-export function codeGenere(s: SegmentsAnalytiques, niveau: NiveauAnalytique): { code: string } | { manque: string[] } {
-    const cles = ORDRE.slice(0, JUSQUA[niveau]);
-    const manque = cles.filter(k => !segment(s[k])).map(k => LIBELLE_SEGMENT[k]);
-    return manque.length ? { manque } : { code: cles.map(k => segment(s[k])).join('-') };
-}
+/** Ce qui est enregistré à un niveau : code externe saisi (le code Zenergya vient du numéro de l'élément). */
+export type AnalytiqueNiveau = { analyticExternal?: string | null };
 
-/** Ce qui est enregistré à un niveau : code généré figé, code externe saisi. */
-export type AnalytiqueNiveau = { analyticCode?: string | null; analyticExternal?: string | null };
-
-export type OrigineAnalytique = 'externe' | 'externe-herite' | 'genere' | 'aucun';
+export type OrigineAnalytique = 'externe' | 'genere' | 'aucun';
 export type AnalytiqueEffective = {
-    /** Code effectif : externe (propre ou hérité) s'il existe, sinon généré. */
+    /** Code effectif : externe s'il existe, sinon Zenergya. */
     code: string | null;
     origine: OrigineAnalytique;
-    /** Code généré par Zenergya (figé s'il est enregistré, sinon calculé). */
+    /** Code Zenergya (numéro de l'élément). */
     genere: string | null;
-    /** Code externe effectif (propre, ou hérité du niveau au-dessus + segment). */
     externe: string | null;
-    /** Le code généré est-il figé (enregistré) ? */
-    fige: boolean;
+    /** Ce qui manque quand aucun code n'est possible. */
     manque: string[];
 };
 
-/**
- * Code effectif d'un niveau. `parent` : résultat du niveau au-dessus (client pour un contrat, contrat pour une
- * prestation) ; `segmentPropre` : segment que le niveau ajoute (numéro de contrat, code d'activité).
- */
-export function analytiqueEffective(niveau: NiveauAnalytique, propre: AnalytiqueNiveau, s: SegmentsAnalytiques, parent?: AnalytiqueEffective | null): AnalytiqueEffective {
-    const calcule = codeGenere(s, niveau);
-    const fige = !!propre.analyticCode;
-    const genere = propre.analyticCode || ('code' in calcule ? calcule.code : null);
-    const segmentPropre = niveau === 'contrat' ? segment(s.contrat) : niveau === 'prestation' ? segment(s.activite) : '';
-    const saisi = propre.analyticExternal?.trim() || null;
-    const herite = !saisi && parent?.externe && segmentPropre ? `${parent.externe}-${segmentPropre}` : null;
-    const externe = saisi ?? herite;
-    return {
-        code: externe ?? genere, origine: saisi ? 'externe' : herite ? 'externe-herite' : genere ? 'genere' : 'aucun',
-        genere, externe, fige, manque: genere || !('manque' in calcule) ? [] : calcule.manque,
-    };
+/** Code effectif d'un niveau : externe propre, sinon le numéro Zenergya ; `manque` décrit ce qui fait défaut. */
+export function analytiqueEffective(propre: AnalytiqueNiveau, numero: unknown, manque: string): AnalytiqueEffective {
+    const genere = codeGenere(numero);
+    const externe = propre.analyticExternal?.trim() || null;
+    return { code: externe ?? genere, origine: externe ? 'externe' : genere ? 'genere' : 'aucun', genere, externe, manque: externe || genere ? [] : [manque] };
 }
+
+/** Codes d'une ligne, niveau par niveau (le site seulement si le contrat le demande). */
+export type CodesAnalytiques = { client?: string; contrat?: string; affaire?: string; prestation?: string; site?: string };
+export const NIVEAUX_LIGNE: (keyof CodesAnalytiques)[] = ['client', 'contrat', 'affaire', 'prestation', 'site'];
+export const LIBELLE_CODE: Record<keyof CodesAnalytiques, string> = { client: 'Client', contrat: 'Contrat', affaire: 'Affaire', prestation: 'Prestation', site: 'Site' };
 
 /** Analytique figée sur une ligne de facture, d'avoir ou de commande. */
 export type AnalytiqueLigne = {
-    /** Code effectif à la date de la ligne. */
+    /** Code du niveau le plus fin de la ligne (prestation, sinon contrat ou affaire, sinon client). */
     code: string;
-    /** Code généré par Zenergya et code externe, quand ils existent (les deux lectures restent possibles). */
+    /** Codes effectifs de chaque niveau de la ligne (absent sur les lignes antérieures). */
+    codes?: CodesAnalytiques;
+    /** Niveau le plus fin : code Zenergya et code externe, quand ils existent. */
     genere?: string;
     externe?: string;
     /** Axes : codes du référentiel (et identifiants, les codes pouvant être renommés). */
@@ -96,9 +77,11 @@ export type AnalytiqueLigne = {
     };
 };
 
-export const LIBELLE_ORIGINE: Record<OrigineAnalytique, string> = {
-    externe: 'code externe', 'externe-herite': 'hérité du code externe du niveau au-dessus', genere: 'généré par Zenergya', aucun: 'non affecté',
-};
+export const LIBELLE_ORIGINE: Record<OrigineAnalytique, string> = { externe: 'code externe', genere: 'code Zenergya', aucun: 'non affecté' };
+
+/** Codes d'une ligne, lisibles : « CLI00012 · CTN00034 · PRS00187 ». */
+export const codesEnClair = (a?: Pick<AnalytiqueLigne, 'code' | 'codes'> | null): string =>
+    !a ? '' : a.codes ? NIVEAUX_LIGNE.map(n => a.codes![n]).filter(Boolean).join(' · ') : a.code;
 
 /** Contrôle d'un code externe saisi : libre, mais court et sans retour à la ligne. */
 export function controleCodeExterne(v: string): string | null {
@@ -125,7 +108,9 @@ export function totauxParAxe(lignes: LigneSuivi[], jusqua: AxeSuivi): { cle: str
         const axe = (n: AxeSuivi) => (n === 'site' ? l.site : n === 'contrat' ? a?.axes.contrat || a?.axes.affaire : a?.axes[n]) || NON_AFFECTE;
         const axes = Object.fromEntries(niveaux.map(n => [n, axe(n)])) as Partial<Record<AxeSuivi, string>>;
         const cle = niveaux.map(n => axes[n]).join(' › ');
-        if (!out.has(cle)) out.set(cle, { cle, axes, code: a ? niveaux.filter(n => n !== 'site').map(n => (axe(n) === NON_AFFECTE ? '?' : axe(n))).join('-') : NON_AFFECTE, montant: 0, lignes: 0 });
+        // Code du regroupement : celui du niveau le plus fin atteint (client, contrat ou affaire), sinon l'axe lui-même.
+        const code = !a ? NON_AFFECTE : niveaux.includes('contrat') ? (a.codes?.contrat ?? a.codes?.affaire ?? axe('contrat')) : niveaux.includes('client') ? (a.codes?.client ?? axe('client')) : axe(jusqua === 'site' ? 'activite' : jusqua);
+        if (!out.has(cle)) out.set(cle, { cle, axes, code, montant: 0, lignes: 0 });
         const t = out.get(cle)!;
         t.montant = Math.round((t.montant + l.montant) * 100) / 100;
         t.lignes++;

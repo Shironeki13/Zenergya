@@ -9,7 +9,7 @@ import { usePrompt } from '@/components/confirm-provider';
 import { formatEur } from '@/components/quotes/format';
 import { useToast } from '@/hooks/use-toast';
 import { setProjectAnalyticExternalAction } from '@/lib/projects/actions';
-import { LIBELLE_FACTURATION } from '@/lib/projects/affaire';
+import { LIBELLE_FACTURATION, segmentAffaire } from '@/lib/projects/affaire';
 import type { Project } from '@/lib/projects/types';
 
 /**
@@ -19,12 +19,14 @@ import type { Project } from '@/lib/projects/types';
 export function AffaireSynthese({ project, onChange }: { project: Project; onChange: () => Promise<void> | void }) {
     const { toast } = useToast();
     const demander = usePrompt();
-    const code = project.analyticExternal || project.analyticCode;
+    // Code de l'affaire : son numéro court (« AFF20260007 »), sinon son code externe.
+    const numero = segmentAffaire(project.code ?? '');
+    const code = project.analyticExternal || numero;
 
     const externe = async () => {
         const v = await demander({
             title: `Code analytique externe — affaire ${project.code}`,
-            description: 'Code de votre outil comptable : il remplace le code généré sur les prochaines factures (et commandes) de l\'affaire. Vide : retour au code généré. Les factures déjà émises gardent leur code.',
+            description: 'Code de votre outil comptable : il remplace le numéro de l\'affaire sur les prochaines factures (et commandes) de l\'affaire. Vide : retour au numéro. Les factures déjà émises gardent leur code.',
             label: 'Code externe', defaultValue: project.analyticExternal ?? '', placeholder: 'ex. 68W2/T260007', confirmLabel: 'Enregistrer',
         });
         if (v === null || v.trim() === (project.analyticExternal ?? '')) return;
@@ -41,16 +43,16 @@ export function AffaireSynthese({ project, onChange }: { project: Project; onCha
                         <div className="flex items-start justify-between gap-2">
                             <div>
                                 <CardTitle className="text-base">Analytique</CardTitle>
-                                <CardDescription>Société - agence - secteur - client - affaire. Figée sur chaque ligne de facture de l&apos;affaire.</CardDescription>
+                                <CardDescription>Code de l&apos;affaire, avec celui du client (et du contrat lié) sur chaque ligne de facture, de commande et d&apos;heures.</CardDescription>
                             </div>
                             <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={externe}><Pencil className="h-3.5 w-3.5" />Code externe</Button>
                         </div>
                     </CardHeader>
                     <CardContent className="space-y-1 text-sm">
-                        {code ? <p className="break-all font-mono text-xs">{code}</p> : <p className="text-destructive">Non affecté : code de l&apos;agence ou du secteur du client à renseigner (Paramétrage).</p>}
-                        {project.analyticExternal && project.analyticCode && <p className="break-all font-mono text-[11px] text-muted-foreground" title="Code généré par Zenergya">{project.analyticCode}</p>}
+                        {code ? <p className="break-all font-mono text-sm">{code}</p> : <p className="text-muted-foreground">Numéro d&apos;affaire manquant.</p>}
+                        {project.analyticExternal && numero && <p className="break-all font-mono text-[11px] text-muted-foreground" title="Code Zenergya">{numero}</p>}
                         <div className="flex flex-wrap gap-1 pt-1">
-                            <Badge variant="outline" className="font-normal">{project.analyticExternal ? 'Externe' : project.analyticCode ? 'Généré, figé' : 'Non affecté'}</Badge>
+                            <Badge variant="outline" className="font-normal">{project.analyticExternal ? 'Externe' : 'Zenergya'}</Badge>
                             <Badge variant="secondary" className="font-normal">{project.mode ?? 'P6'}</Badge>
                             <Badge variant="secondary" className="font-normal">Facturation {LIBELLE_FACTURATION[project.billing ?? 'situations'].toLowerCase()}</Badge>
                         </div>

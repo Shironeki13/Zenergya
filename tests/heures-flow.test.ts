@@ -33,7 +33,7 @@ before(async () => {
 test('saisie : coût de la société ou de l\'utilisateur figé, analytique de l\'affaire ou du contrat ; contrôles', async () => {
     const s = await saveHeures({ date: JOUR, hours: 7.5, cible: AFF, comment: ' Dépose ' }, tech);
     assert.deepEqual([s.userId, s.userName, s.hours, s.rate, s.cost, s.source, s.comment, s.companyId], ['hr-tech', 'Technicien', 7.5, 42, 315, 'saisie', 'Dépose', 'hr-co']);
-    assert.deepEqual([s.analytique.code, s.cible.libelle], ['HRS-LYO-LN-CLI07001-AFF20260001', 'HRS-AFF2026-0001 — Rénovation']);
+    assert.deepEqual([s.analytique.code, s.cible.libelle], ['AFF20260001', 'HRS-AFF2026-0001 — Rénovation']);
     const k = await saveHeures({ date: JOUR, hours: 2, cible: { type: 'contrat', contractId: 'hr-ctr', activityCode: 'P2' } }, tech2);
     assert.deepEqual([k.rate, k.cost, k.analytique.axes.activite], [48.5, 97, 'P2']);
     await assert.rejects(saveHeures({ date: JOUR, hours: 7.4, cible: AFF }, tech), /quart d'heure/);
@@ -78,7 +78,7 @@ test('import : simulation, lignes en erreur (rien n\'est écrit), puis import et
     const r = await importerHeures([entetes, ...bon], chef, true);
     assert.deepEqual([r.applique, r.aCreer, r.doublons], [true, 2, 0]);
     const lues = await listHeures({ from: '2026-01-14', to: '2026-01-14' });
-    assert.deepEqual(lues.map(s => [s.userName, s.hours, s.cost, s.source, s.analytique.code]).sort(), [['Technicien', 7.5, 330, 'import', 'HRS-LYO-LN-CLI07001-AFF20260001'], ['Technicienne', 3, 145.5, 'import', 'HRS-LYO-LN-CLI07001-CTN07001-P2']]);
+    assert.deepEqual(lues.map(s => [s.userName, s.hours, s.cost, s.source, s.analytique.code]).sort(), [['Technicien', 7.5, 330, 'import', 'AFF20260001'], ['Technicienne', 3, 145.5, 'import', 'CTN07001']]);
     const encore = await importerHeures([entetes, ...bon, ['2026-01-14', 'hr-tech@v.fr', 'HRS-AFF2026-0002', '', '', '17', '']], admin, false);
     assert.deepEqual([encore.aCreer, encore.doublons, encore.erreurs], [0, 2, 1]);   // 7,5 + 17 > 24
 });

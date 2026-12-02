@@ -1,7 +1,7 @@
 // Affaires de travaux : budget prévu par nature, code analytique : npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetAffaire, budgetDevis, codeAnalytiqueAffaire, segmentAffaire } from '../src/lib/projects/affaire';
+import { budgetAffaire, budgetDevis, segmentAffaire } from '../src/lib/projects/affaire';
 import type { QuoteLine, QuotePricing } from '../src/lib/quotes/types';
 
 const pricing: QuotePricing = { coefficient: 1.4, laborRate: 70, laborCost: 45, defaultVatRate: 20 };
@@ -34,5 +34,4 @@ test('budget d\'une affaire : somme de ses devis (devis complémentaire)', () =>
 
 test('code analytique d\'une affaire : code du client + affaire', () => {
     assert.equal(segmentAffaire('ZEN-AFF2026-0007'), 'AFF20260007');
-    assert.equal(codeAnalytiqueAffaire('ZEN-LYO-LN-CLI00012', 'ZEN-AFF2026-0007'), 'ZEN-LYO-LN-CLI00012-AFF20260007');
 });

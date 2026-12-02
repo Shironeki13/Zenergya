@@ -69,8 +69,6 @@ export function segmentAffaire(codeAffaire: string): string {
     return segment(i >= 0 ? codeAffaire.slice(i) : codeAffaire);
 }
 
-/** Code analytique généré d'une affaire : code du client + affaire (« ZEN-LYO-LN-CLI00012-AFF20260007 »). */
-export const codeAnalytiqueAffaire = (codeClient: string, codeAffaire: string) => `${codeClient}-${segmentAffaire(codeAffaire)}`;
 
 export type FacturationAffaire = 'situations' | 'direct';
 export const LIBELLE_FACTURATION: Record<FacturationAffaire, string> = { situations: 'Par situations', direct: 'Directe (acompte, solde, totalité)' };

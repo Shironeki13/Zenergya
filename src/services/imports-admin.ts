@@ -558,7 +558,7 @@ function planSite(ctx: Context, row: ParsedRow, seen: Map<string, number>): Plan
     }
 
     const clientId = client?.id ?? existing?.clientId;
-    const data = plain(v, ['externalRef', 'name', 'siteNumber', 'address', 'postalCode', 'city']);
+    const data = plain(v, ['externalRef', 'analyticExternal', 'name', 'siteNumber', 'address', 'postalCode', 'city']);
     if (client) Object.assign(data, { clientId: client.id, clientName: client.name });
 
     // Contrat : désigné par n° ou réf. externe, et du même client. Seul endroit où se fait le lien contrat ↔ site.
