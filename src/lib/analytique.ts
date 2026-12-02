@@ -1,10 +1,12 @@
 /**
- * Analytique (logique pure) : un code court par niveau, sans répéter les niveaux du dessus : client (« CLI00012 »),
- * contrat (« CTN00034 »), prestation (« PRS00187 », une par prestation) et, en option sur le contrat, site
- * (« SIT00045 »). Travaux : l'affaire (« AFF… ») tient la place du contrat.
+ * Analytique (logique pure) : un code par niveau, sans répéter société, agence ni secteur : client (« CLI00012 »),
+ * contrat (« CTN00034 »), prestation = activité du contrat (« CTN00034-P2 », commune à tous les sites) et, en option
+ * sur le contrat, site sous la prestation (« CTN00034-P2-S045 »). Travaux : l'affaire (« AFF… ») tient la place du
+ * contrat.
  *
- * - Code **Zenergya** : le numéro de l'élément sans séparateur (numéros attribués une fois pour toutes, donc stables).
- * - Code **externe** (outil comptable) saisi à n'importe quel niveau : il remplace le code Zenergya de ce niveau seul.
+ * - Code **Zenergya** : construit à partir des numéros (client, contrat, site) et du code de l'activité, donc stable.
+ * - Code **externe** (outil comptable, ex. eOTP SAP) saisi à n'importe quel niveau : il remplace le code Zenergya de ce
+ *   niveau seul (pas d'héritage).
  * - Chaque ligne de facture, d'avoir, de commande ou d'heures garde les codes de ses niveaux et les axes (société,
  *   agence, secteur, client, contrat, activité, site) : ventes et achats se totalisent par code ou par axe, et
  *   l'historique ne bouge pas.
@@ -29,8 +31,16 @@ export function proposerCodeCourt(nom: string): string {
 export type NiveauAnalytique = 'client' | 'contrat' | 'prestation' | 'site';
 export const LIBELLE_NIVEAU: Record<NiveauAnalytique, string> = { client: 'client', contrat: 'contrat', prestation: 'prestation', site: 'site' };
 
-/** Code Zenergya d'un niveau : son numéro sans séparateur (« CLI-00012 » → « CLI00012 ») ; null s'il n'en a pas. */
+/** Code Zenergya d'un client ou d'un contrat : son numéro sans séparateur (« CLI-00012 » → « CLI00012 ») ; null sans numéro. */
 export const codeGenere = (numero: unknown): string | null => segment(numero) || null;
+/** Code Zenergya d'une prestation (activité du contrat) : « CTN00034-P2 ». */
+export const codePrestation = (numeroContrat: unknown, codeActivite: unknown): string | null =>
+    segment(numeroContrat) && segment(codeActivite) ? `${segment(numeroContrat)}-${segment(codeActivite)}` : null;
+/** Code Zenergya d'un site sous sa prestation : « CTN00034-P2-S045 » (SIT-00045). */
+export function codeSite(codePrestationZenergya: string | null, numeroSite: unknown): string | null {
+    const n = Number(String(numeroSite ?? '').replace(/\D/g, ''));
+    return codePrestationZenergya && n > 0 ? `${codePrestationZenergya}-S${String(n).padStart(3, '0')}` : null;
+}
 
 /** Ce qui est enregistré à un niveau : code externe saisi (le code Zenergya vient du numéro de l'élément). */
 export type AnalytiqueNiveau = { analyticExternal?: string | null };
@@ -40,16 +50,15 @@ export type AnalytiqueEffective = {
     /** Code effectif : externe s'il existe, sinon Zenergya. */
     code: string | null;
     origine: OrigineAnalytique;
-    /** Code Zenergya (numéro de l'élément). */
+    /** Code Zenergya (construit à partir des numéros). */
     genere: string | null;
     externe: string | null;
     /** Ce qui manque quand aucun code n'est possible. */
     manque: string[];
 };
 
-/** Code effectif d'un niveau : externe propre, sinon le numéro Zenergya ; `manque` décrit ce qui fait défaut. */
-export function analytiqueEffective(propre: AnalytiqueNiveau, numero: unknown, manque: string): AnalytiqueEffective {
-    const genere = codeGenere(numero);
+/** Code effectif d'un niveau : externe propre, sinon le code Zenergya ; `manque` décrit ce qui fait défaut. */
+export function analytiqueEffective(propre: AnalytiqueNiveau, genere: string | null, manque: string): AnalytiqueEffective {
     const externe = propre.analyticExternal?.trim() || null;
     return { code: externe ?? genere, origine: externe ? 'externe' : genere ? 'genere' : 'aucun', genere, externe, manque: externe || genere ? [] : [manque] };
 }

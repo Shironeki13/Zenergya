@@ -99,7 +99,7 @@ const externalRef = (what: string): ImportField => ({
 /** Code analytique externe (outil comptable) : remplace le code Zenergya de ce niveau seulement. */
 const analyticExternal = (niveau: string): ImportField => ({
     key: 'analyticExternal', label: 'Analytique externe', type: 'text', aliases: ['code analytique externe', 'analytique', 'otp'], example: '',
-    help: `Code analytique ${niveau} dans votre outil comptable. Il remplace le code Zenergya de ce niveau seulement (numéro sans séparateur). Vide : inchangé.`,
+    help: `Code analytique ${niveau} dans votre outil comptable (ex. eOTP SAP). Il remplace le code Zenergya de ce niveau seulement. Vide : inchangé.`,
 });
 
 const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'usage' | 'cles'>> = {
@@ -213,6 +213,10 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             { key: 'einvoicingAddress', label: 'Adresse de facturation électronique', type: 'text', help: 'Propre au contrat (prioritaire sur celle du client).' },
             { key: 'paymentTerm', label: 'Conditions de paiement', type: 'text', refList: 'paymentTerms', example: '', aliases: ['reglement'], help: 'Propres au contrat, prioritaires sur celles du client (code, onglet Listes).' },
             {
+                key: 'analyticActivites', label: 'Analytique des prestations', type: 'text', example: 'P2 = 68W2/V233230-1-001-02 | P3 = 68W2/V233230-1-001-03', aliases: ['analytique activites', 'otp activites'],
+                help: 'Codes analytiques externes des prestations (une par activité du contrat, commune à tous les sites) : « ACTIVITÉ = code », séparés par « | ». Renseignés : remplacent ceux du contrat ; « ACTIVITÉ = » retire le code.',
+            },
+            {
                 key: 'revisions', label: 'Révisions', type: 'text', example: 'P2 = P2-ICHT, ICHT-TS@2022-10, 01/01 | P3 = P3-BT40, BT40_2010@2023-01, 01/01', aliases: ['revision des prix'],
                 help: 'Révision par activité, héritée par les prestations sans règle propre : « ACTIVITÉ = RÈGLE, CODE@AAAA-MM, JJ/MM[, mois][, dès le début] », séparées par « | ». '
                     + 'La valeur de base est celle de l\'indice paramétré pour ce mois (plusieurs indices : CODE@AAAA-MM + CODE@AAAA-MM). Renseignées : remplacent celles du contrat.',
@@ -233,7 +237,7 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             + 'Sans aucune de ces clés, un site du même client à la même adresse est un doublon probable : ligne refusée.',
         fields: [
             { key: 'code', label: 'Code site', type: 'text', aliases: ['sit'], help: 'Vide pour une création (attribué : SIT-00001).' },
-            externalRef('du site'), analyticExternal('du site (contrats avec analytique par site)'),
+            externalRef('du site'),
             { key: 'client', label: 'Client', type: 'text', required: 'create', example: 'CLI-00012', help: 'Code client (CLI-…), SIRET ou réf. externe du client.' },
             {
                 key: 'contract', label: 'Contrat', type: 'text', example: 'CTN-00034',
@@ -258,7 +262,11 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
         matching: 'Réf. externe, sinon site + activité + date de début : la prestation existante est mise à jour ; sinon elle est créée. '
             + 'Deux prestations du même site et de la même activité ne peuvent pas se recouvrir (elles seraient facturées deux fois).',
         fields: [
-            externalRef('de la prestation'), analyticExternal('de la prestation'),
+            externalRef('de la prestation'),
+            {
+                key: 'analyticExternal', label: 'Analytique externe du site', type: 'text', aliases: ['code analytique externe', 'analytique', 'otp'], example: '',
+                help: 'Code analytique de cette prestation sur ce site (niveau site, contrats « descendre au niveau site »). Le code de la prestation (activité) se règle sur le contrat. Vide : inchangé.',
+            },
             { key: 'site', label: 'Site', type: 'text', required: 'create', example: 'SIT-00021', help: 'Code du site (SIT-…) ou réf. externe ; le site doit être rattaché à un contrat.' },
             {
                 key: 'activity', label: 'Activité', type: 'text', required: 'create', refList: 'activities', example: 'P2',

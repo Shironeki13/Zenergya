@@ -78,7 +78,7 @@ test('import : simulation, lignes en erreur (rien n\'est écrit), puis import et
     const r = await importerHeures([entetes, ...bon], chef, true);
     assert.deepEqual([r.applique, r.aCreer, r.doublons], [true, 2, 0]);
     const lues = await listHeures({ from: '2026-01-14', to: '2026-01-14' });
-    assert.deepEqual(lues.map(s => [s.userName, s.hours, s.cost, s.source, s.analytique.code]).sort(), [['Technicien', 7.5, 330, 'import', 'AFF20260001'], ['Technicienne', 3, 145.5, 'import', 'CTN07001']]);
+    assert.deepEqual(lues.map(s => [s.userName, s.hours, s.cost, s.source, s.analytique.code]).sort(), [['Technicien', 7.5, 330, 'import', 'AFF20260001'], ['Technicienne', 3, 145.5, 'import', 'CTN07001-P2']]);
     const encore = await importerHeures([entetes, ...bon, ['2026-01-14', 'hr-tech@v.fr', 'HRS-AFF2026-0002', '', '', '17', '']], admin, false);
     assert.deepEqual([encore.aCreer, encore.doublons, encore.erreurs], [0, 2, 1]);   // 7,5 + 17 > 24
 });

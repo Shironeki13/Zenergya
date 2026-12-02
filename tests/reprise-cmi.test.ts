@@ -47,8 +47,8 @@ test('un contrat par lot, sites et prestations ; début au lendemain du facturé
     const p = Object.fromEntries(r.tables.prestations.map(x => [x.externalRef, x]));
     assert.deepEqual([p['CMI-4401'].startDate, p['CMI-4401'].vatSplit, p['CMI-4401'].price, p['CMI-4401'].term], ['2026-10-01', 'TVA10=80 (logements); TVA20=20', '10857,6', 'Terme échu']);
     assert.deepEqual([p['CMI-4402'].vatRate, p['CMI-4482'].startDate, p['CMI-4403'].startDate, p['CMI-4403'].schedule], ['TVA20', '2024-01-01', '2027-01-01', '']);
-    // Analytique : code eOTP CMI de la prestation (racine sur le contrat).
-    assert.deepEqual([p['CMI-4401'].analyticExternal, k.analyticExternal], ['68W2/V000001-1-001-02', '68W2/V000001-1-001']);
+    // Analytique : racine eOTP sur le contrat, eOTP de chaque activité sur sa prestation (pas par site).
+    assert.deepEqual([k.analyticExternal, k.analyticActivites, p['CMI-4401'].analyticExternal], ['68W2/V000001-1-001', 'P2 = 68W2/V000001-1-001-02 | P3 = 68W2/V000001-1-001-02', undefined]);
     const t = r.constats.map(c => `${c.niveau}|${c.objet}|${c.texte}`).join('\n');
     assert.match(t, /bloquant\|Prestation P2 — BAT C \(CMI 4403\)\|Périodicité CMI « B » non gérée/);
     assert.match(t, /attention\|Prestation P3 — LOT 1 \(CMI 4482\)\|Dernière période facturée terminée le 2023-12-31/);

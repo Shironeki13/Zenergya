@@ -423,6 +423,20 @@ function planContract(ctx: Context, row: ParsedRow, seen: Map<string, number>): 
     if (v.einvoicingAddress && !/^\d{9}(_[A-Za-z0-9.-]+){0,2}$/.test(String(v.einvoicingAddress))) {
         item.messages.push('Adresse de facturation électronique : SIREN, SIREN_SIRET ou SIREN_SIRET_CODE.');
     }
+    // Analytique des prestations (activités) : « P2 = code | P3 = code ».
+    if (v.analyticActivites) {
+        const codes: Record<string, string> = { ...(existing?.analyticActivites ?? {}) };
+        for (const bloc of String(v.analyticActivites).split('|').map(b => b.trim()).filter(Boolean)) {
+            const m = /^([^=]+)=(.*)$/.exec(bloc);
+            const act = m ? ctx.activities.find(a => norm(a.code) === norm(m[1]) || norm(a.label) === norm(m[1])) : undefined;
+            if (!m) { item.messages.push(`Analytique des prestations « ${bloc.slice(0, 60)} » : ACTIVITÉ = code attendu.`); continue; }
+            if (!act) { item.messages.push(`Analytique des prestations : activité « ${m[1].trim()} » inconnue.`); continue; }
+            const code = m[2].trim();
+            if (code.length > 60 || /[\n\r\t]/.test(code)) { item.messages.push(`Analytique ${act.code} : 60 caractères au plus, sans retour à la ligne.`); continue; }
+            if (code) codes[act.id] = code; else delete codes[act.id];
+        }
+        data.analyticActivites = codes;
+    }
     // Révision par activité (héritée par les prestations sans règle propre) : remplace celle du contrat.
     if (v.revisions) {
         const r = parseRevisionsContrat(String(v.revisions), ctx);
@@ -558,7 +572,7 @@ function planSite(ctx: Context, row: ParsedRow, seen: Map<string, number>): Plan
     }
 
     const clientId = client?.id ?? existing?.clientId;
-    const data = plain(v, ['externalRef', 'analyticExternal', 'name', 'siteNumber', 'address', 'postalCode', 'city']);
+    const data = plain(v, ['externalRef', 'name', 'siteNumber', 'address', 'postalCode', 'city']);
     if (client) Object.assign(data, { clientId: client.id, clientName: client.name });
 
     // Contrat : désigné par n° ou réf. externe, et du même client. Seul endroit où se fait le lien contrat ↔ site.

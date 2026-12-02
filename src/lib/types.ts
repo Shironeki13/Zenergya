@@ -238,8 +238,6 @@ export type Site = {
     clientName?: string; // Denormalized for display
     name: string;
     code?: string; // Code Zenergya (SIT-00001) : attribué à la création, immuable. Identifiant maître du site.
-    /** Analytique : code externe du site (outil comptable), prioritaire sur son code Zenergya (contrats « analytique par site »). */
-    analyticExternal?: string | null;
     siteNumber?: string; // Numéro libre du site (client, ancien système…), distinct du code
     externalRef?: string; // Réf. externe : code du site dans un autre système (ancienne codification)
     address: string;
@@ -381,7 +379,9 @@ export type Contract = {
     marketId?: string;
     terminationDate?: string; // ISO String for cancellation date
     documents?: ContractDocument[]; // Champ pour la GED
-    /** Analytique : un code par site sur les lignes de facture (en plus du client, du contrat et de la prestation). */
+    /** Analytique : codes externes des prestations (activités) du contrat, par activité (ex. eOTP SAP). */
+    analyticActivites?: Record<string, string>;
+    /** Analytique : un code par site sous chaque prestation, sur les lignes de facture (option). */
     analyticSite?: boolean;
     /** Révision des prix par activité : héritée par les prestations de l'activité qui n'ont pas leur propre règle. */
     revisions?: ContractRevision[];
@@ -1084,11 +1084,9 @@ export type ServiceBillingLine = {
 };
 
 export type Service = {
-    /** Numéro Zenergya de la prestation (PRS-00001), attribué à sa première facture : code analytique de la prestation. */
-    numero?: string;
     /** Ancien code analytique figé (avant les codes courts par niveau) ; plus utilisé. */
     analyticCode?: string | null;
-    /** Analytique : code externe (outil comptable), prioritaire sur le code généré. */
+    /** Analytique au niveau site (contrats « analytique par site ») : code externe de ce site pour cette activité. */
     analyticExternal?: string | null;
     id: string;
     contractId: string;

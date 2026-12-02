@@ -138,6 +138,12 @@ export function reprendre(p: {
         const r = c.revisions![a];
         return `${c.activites[a] ?? a} = ${r.regle}, ${(lot && r.indicesBaseParLot?.[lot]) || r.indicesBase}, ${r.anniversaire ?? ''}, ${r.mois ?? 12}`;
     }).join(' | ');
+    // Codes eOTP par activité du lot : le plus fréquent ; plusieurs codes pour une activité → constat.
+    const analytiqueLot = (L: LigneCMI[]) => [...new Set(L.map(l => l.activite))].map(a => {
+        const freq = [...L.filter(l => l.activite === a && l.eotp?.trim()).reduce((m, l) => m.set(l.eotp.trim(), (m.get(l.eotp.trim()) ?? 0) + 1), new Map<string, number>())].sort((x, y) => y[1] - x[1]);
+        if (freq.length > 1) ajoute('attention', `Analytique ${c.activites[a] ?? a}`, `Plusieurs codes eOTP pour l'activité dans le lot (${freq.map(([k, n]) => `${k} × ${n}`).join(', ')}) : ${freq[0][0]} retenu pour la prestation ; les autres sont à porter au niveau site si besoin.`);
+        return freq[0] ? `${c.activites[a] ?? a} = ${freq[0][0]}` : '';
+    }).filter(Boolean).join(' | ');
     // Contrats : un par lot (libellé + racine eOTP).
     const lots = new Map<string, LigneCMI[]>();
     for (const l of retenues) { const k = `${l.libelle}|${racineEotp(l.eotp)}`; lots.set(k, [...(lots.get(k) ?? []), l]); }
@@ -173,6 +179,8 @@ export function reprendre(p: {
             renewal: base?.reconduction === 'OUI' ? 'oui' : 'non', tacitRenewal: base?.tacite === 'OUI' ? 'oui' : 'non',
             signedByCompany: 'oui', signedByClient: 'oui', paymentTerm: '',
             ...(revisionsLot(L, lot) && { revisions: revisionsLot(L, lot) }),
+            // Analytique des prestations (activités) : eOTP CMI de l'activité, le même sur tous les sites.
+            ...(analytiqueLot(L) && { analyticActivites: analytiqueLot(L) }),
             ...(base?.documents.length ? { documents: base.documents.filter(d => d.lien).map(d => `${d.nom.replace(/[;:]/g, ' ').trim()} : ${lienRepare(d.lien)}`).join(' ; ') } : {}),
         });
         // Sites : le « client » CMI de chaque ligne (y compris le site technique du lot, qui porte le P3 / P3R).
@@ -206,8 +214,7 @@ export function reprendre(p: {
             const indicesBase = rev ? (lot && rev.indicesBaseParLot?.[lot]) || rev.indicesBase : '';
             tables.prestations.push({
                 externalRef: `CMI-${l.contrat}`, site: `CMI-${l.numeroClient}`, activity: c.activites[l.activite] ?? l.activite,
-                // Code analytique de la prestation : son code eOTP CMI (celui du contrat en est la racine).
-                ...(l.eotp?.trim() && { analyticExternal: l.eotp.trim() }), label: l.descriptif.replace(/\s+/g, ' ').trim().slice(0, 120),
+                label: l.descriptif.replace(/\s+/g, ' ').trim().slice(0, 120),
                 startDate: depart, endDate: fin, price: num(rev?.depuisBase ? l.montantBase : l.montantAnnuel), schedule: periodicite ?? '', term: l.terme === 'Echu' ? c.termes.echu : c.termes.echoir,
                 vatRate: tva.tva ?? '', vatSplit: tva.ventilation ?? '', isActive: 'oui',
                 comment: `Reprise CMI : contrat ${l.contrat}, montant de base ${num(l.montantBase)} €, augmentation cumulée ${l.augmentation ?? 0} % — ${rev ? `révision ${rev.regle} du contrat à partir du ${rev.depuisBase ? 'prix de base du marché' : 'prix actuel'} (indices de base ${indicesBase})` : 'révision à paramétrer (formule et indices de base absents de CMI)'}.`,

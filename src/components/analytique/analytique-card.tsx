@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Loader2, Pencil, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,15 +14,15 @@ import { getAnalytiqueClientAction, getAnalytiqueContratAction, reaffecterAnalyt
 import type { AnalytiqueContrat } from '@/services/analytique-admin';
 
 /**
- * Analytique d'un client ou d'un contrat : un code court par niveau (client, contrat, chaque prestation et, en option,
- * chaque site), le code Zenergya (numéro de l'élément) ou un code externe saisi. Chaque ligne de facture garde les
- * codes de ses niveaux à son émission.
+ * Analytique d'un client ou d'un contrat : un code par niveau (client, contrat, prestation = activité du contrat et, en
+ * option, site sous la prestation), code Zenergya ou code externe saisi (ex. eOTP SAP). Chaque ligne de facture garde
+ * les codes de ses niveaux à son émission.
  */
 
-function Ligne({ libelle, sous, e, onExterne }: { libelle: string; sous?: string; e: AnalytiqueEffective; onExterne: () => void }) {
+function Ligne({ libelle, sous, e, onExterne, retrait }: { libelle: string; sous?: string; e: AnalytiqueEffective; onExterne: () => void; retrait?: boolean }) {
     return (
-        <tr className="border-t align-top">
-            <td className="py-2 pr-3">
+        <tr className={retrait ? 'align-top' : 'border-t align-top'}>
+            <td className={retrait ? 'py-1 pl-6 pr-3' : 'py-2 pr-3'}>
                 <div className="text-sm font-medium">{libelle}</div>
                 {sous && <div className="text-xs text-muted-foreground">{sous}</div>}
             </td>
@@ -64,7 +64,7 @@ export function AnalytiqueCard({ contractId, clientId, sites }: { contractId?: s
     }, [contractId, clientId]);
     useEffect(() => { charger(); }, [charger]);
 
-    const externe = async (niveau: NiveauAnalytique, id: string, libelle: string, e: AnalytiqueEffective) => {
+    const externe = async (niveau: NiveauAnalytique, id: string, libelle: string, e: AnalytiqueEffective, activityId?: string) => {
         const actuel = e.externe ?? '';
         const v = await demander({
             title: `Code analytique externe — ${libelle}`,
@@ -73,7 +73,7 @@ export function AnalytiqueCard({ contractId, clientId, sites }: { contractId?: s
         });
         if (v === null || v.trim() === actuel) return;
         setBusy(true);
-        const r = await setAnalytiqueExterneAction(niveau, id, v);
+        const r = await setAnalytiqueExterneAction(niveau, id, v, activityId);
         setBusy(false);
         if (!r.success) { toast({ title: 'Code externe refusé', description: r.error, variant: 'destructive' }); return; }
         toast({ title: v.trim() ? 'Code externe enregistré' : 'Code externe retiré' });
@@ -114,7 +114,7 @@ export function AnalytiqueCard({ contractId, clientId, sites }: { contractId?: s
                     <div>
                         <CardTitle className="text-base">Analytique</CardTitle>
                         <CardDescription>
-                            Un code par niveau : client, contrat, chaque prestation{contrat?.parSite ? ', chaque site' : ''}. Chaque ligne de facture garde ses codes
+                            Un code par niveau : client, contrat, prestation (une par activité, commune aux sites){contrat?.parSite ? ', site sous chaque prestation' : ''}. Chaque ligne de facture garde ses codes
                             {axes ? <> et ses axes ({axes})</> : null}.
                         </CardDescription>
                     </div>
@@ -127,7 +127,7 @@ export function AnalytiqueCard({ contractId, clientId, sites }: { contractId?: s
                         {contrat && (
                             <label className="mb-3 flex items-center gap-2 text-sm">
                                 <Switch checked={contrat.parSite} disabled={busy} onCheckedChange={parSite} />
-                                Analytique par site <span className="text-xs text-muted-foreground">(un code par site sur les lignes de facture, en plus de la prestation)</span>
+                                Descendre au niveau site <span className="text-xs text-muted-foreground">(un code par site sous chaque prestation, sur les lignes de facture)</span>
                             </label>
                         )}
                         <table className="w-full">
@@ -136,11 +136,13 @@ export function AnalytiqueCard({ contractId, clientId, sites }: { contractId?: s
                                 <Ligne libelle="Client" e={client} onExterne={() => externe('client', contrat?.clientId ?? clientId!, 'client', client)} />
                                 {contrat && <Ligne libelle="Contrat" e={contrat.contrat} onExterne={() => externe('contrat', contrat.contractId, 'contrat', contrat.contrat)} />}
                                 {contrat?.prestations.map(p => (
-                                    <Ligne key={p.serviceId} libelle={`Prestation ${p.activityCode}`} sous={`${p.activityLabel}${sites?.[p.siteId] ? ` — ${sites[p.siteId]}` : ''}`} e={p.analytique}
-                                        onExterne={() => externe('prestation', p.serviceId, `prestation ${p.activityCode}`, p.analytique)} />
-                                ))}
-                                {contrat?.parSite && contrat.sites.map(s => (
-                                    <Ligne key={s.siteId} libelle="Site" sous={s.nom} e={s.analytique} onExterne={() => externe('site', s.siteId, `site ${s.nom}`, s.analytique)} />
+                                    <Fragment key={p.activityId}>
+                                        <Ligne libelle={`Prestation ${p.activityCode}`} sous={`${p.activityLabel} — ${p.sites.length} site${p.sites.length > 1 ? 's' : ''}`} e={p.analytique}
+                                            onExterne={() => externe('prestation', contrat.contractId, `prestation ${p.activityCode}`, p.analytique, p.activityId)} />
+                                        {contrat.parSite && p.sites.map(s => (
+                                            <Ligne key={s.serviceId} retrait libelle={s.nom || 'Site'} e={s.analytique} onExterne={() => externe('site', s.serviceId, `${p.activityCode} — ${s.nom}`, s.analytique)} />
+                                        ))}
+                                    </Fragment>
                                 ))}
                             </tbody>
                         </table>

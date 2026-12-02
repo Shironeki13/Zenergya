@@ -2,7 +2,7 @@ import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase-admin';
 import {
-    analytiqueEffective, controleCodeExterne, segment, type AnalytiqueEffective, type AnalytiqueLigne, type CodesAnalytiques, type NiveauAnalytique,
+    analytiqueEffective, codeGenere, codePrestation, codeSite, controleCodeExterne, segment, type AnalytiqueEffective, type AnalytiqueLigne, type CodesAnalytiques, type NiveauAnalytique,
 } from '@/lib/analytique';
 import { Timestamp } from 'firebase-admin/firestore';
 import type { InvoiceLineItem } from '@/lib/types';
@@ -23,17 +23,18 @@ const codeDe = async (coll: string, id: unknown): Promise<string | null> => {
 };
 const externeDe = (d: Doc) => ({ analyticExternal: d.get('analyticExternal') as string | null | undefined });
 
-export type AnalytiquePrestation = { serviceId: string; siteId: string; activityCode: string; activityLabel: string; analytique: AnalytiqueEffective };
-export type AnalytiqueSite = { siteId: string; nom: string; analytique: AnalytiqueEffective };
+/** Site sous une prestation (option du contrat) : code Zenergya « CTN00034-P2-S045 » ou code externe de la prestation du site. */
+export type AnalytiqueSite = { serviceId: string; siteId: string; nom: string; analytique: AnalytiqueEffective };
+/** Prestation = activité du contrat : un code commun à tous ses sites. */
+export type AnalytiquePrestation = { activityId: string; activityCode: string; activityLabel: string; analytique: AnalytiqueEffective; sites: AnalytiqueSite[] };
 export type AnalytiqueContrat = {
     clientId: string; contractId: string;
     axes: AnalytiqueLigne['axes'];
     client: AnalytiqueEffective;
     contrat: AnalytiqueEffective;
     prestations: AnalytiquePrestation[];
-    /** Analytique par site activée sur le contrat. */
+    /** Analytique par site activée sur le contrat (un code sous chaque prestation). */
     parSite: boolean;
-    sites: AnalytiqueSite[];
     historique: { code: string; jusquAu: string; motif: string; par: string }[];
 };
 
@@ -47,7 +48,7 @@ async function axesClient(client: Doc, companyId?: string | null) {
     };
 }
 
-const effClient = (client: Doc) => analytiqueEffective(externeDe(client), client.get('externalCode'), 'numéro du client');
+const effClient = (client: Doc) => analytiqueEffective(externeDe(client), codeGenere(client.get('externalCode')), 'numéro du client');
 
 /** Analytique du client seul. */
 export async function analytiqueClient(clientId: string): Promise<{ analytique: AnalytiqueEffective }> {
@@ -56,75 +57,67 @@ export async function analytiqueClient(clientId: string): Promise<{ analytique: 
     return { analytique: effClient(client) };
 }
 
-/** Analytique d'un contrat : client, contrat, prestations (actives) et, si le contrat le demande, sites. */
+/** Analytique d'un contrat : client, contrat, une prestation par activité et, si le contrat le demande, ses sites. */
 export async function analytiqueContrat(contractId: string): Promise<AnalytiqueContrat> {
     const contract = await adminDb.collection('contracts').doc(contractId).get();
     if (!contract.exists) throw new Error('Contrat introuvable.');
     const client = await adminDb.collection('clients').doc(String(contract.get('clientId'))).get();
     if (!client.exists) throw new Error('Client du contrat introuvable.');
-    const siteIds = (contract.get('siteIds') ?? []) as string[];
     const [{ codes, ids }, services, activities, sites] = await Promise.all([
         axesClient(client, contract.get('companyId')),
         adminDb.collection('services').where('contractId', '==', contractId).get(), adminDb.collection('activities').get(),
-        siteIds.length ? adminDb.getAll(...siteIds.map(id => adminDb.collection('sites').doc(id))) : Promise.resolve([] as Doc[]),
+        adminDb.collection('sites').where('contractId', '==', contractId).get(),
     ]);
     const activite = new Map(activities.docs.map(a => [a.id, { code: String(a.get('code') ?? ''), label: String(a.get('label') ?? '') }]));
-    const eClient = effClient(client);
-    const eContrat = analytiqueEffective(externeDe(contract), contract.get('contractNumber'), 'numéro du contrat');
+    const site = new Map(sites.docs.map(d => [d.id, { nom: String(d.get('name') ?? ''), code: d.get('code') as string | undefined }]));
+    const numero = contract.get('contractNumber');
+    const eContrat = analytiqueEffective(externeDe(contract), codeGenere(numero), 'numéro du contrat');
+    const externes = (contract.get('analyticActivites') ?? {}) as Record<string, string>;
+    const parSite = contract.get('analyticSite') === true;
+    // Activités : celles du contrat et celles de ses prestations actives.
+    const actives = services.docs.filter(d => d.get('isActive') !== false);
+    const activiteIds = [...new Set([...((contract.get('activityIds') ?? []) as string[]), ...actives.map(d => String(d.get('activityId') ?? ''))])].filter(id => activite.has(id));
+    const prestations: AnalytiquePrestation[] = activiteIds.map(id => {
+        const a = activite.get(id)!;
+        const eP = analytiqueEffective({ analyticExternal: externes[id] }, codePrestation(numero, a.code), 'numéro du contrat ou code de l\'activité');
+        return {
+            activityId: id, activityCode: a.code, activityLabel: a.label, analytique: eP,
+            sites: actives.filter(d => d.get('activityId') === id).map(d => {
+                const s = site.get(String(d.get('siteId') ?? ''));
+                return { serviceId: d.id, siteId: String(d.get('siteId') ?? ''), nom: s?.nom ?? '', analytique: analytiqueEffective(externeDe(d), codeSite(eP.genere, s?.code), 'code du site') };
+            }).sort((x, y) => x.nom.localeCompare(y.nom, 'fr')),
+        };
+    }).sort((x, y) => x.activityCode.localeCompare(y.activityCode));
     // Axes : figés avec la première facture (un changement de secteur ne déplace pas les ventes d'un contrat non réaffecté).
     const calcules: AnalytiqueLigne['axes'] = {
-        ...Object.fromEntries(Object.entries({ ...codes, client: client.get('externalCode'), contrat: contract.get('contractNumber') }).filter(([, v]) => v).map(([k, v]) => [k, segment(v)])),
+        ...Object.fromEntries(Object.entries({ ...codes, client: client.get('externalCode'), contrat: numero }).filter(([, v]) => v).map(([k, v]) => [k, segment(v)])),
         ...Object.fromEntries(Object.entries(ids).filter(([, v]) => v)), contractId,
     };
-    const parSite = contract.get('analyticSite') === true;
     return {
         clientId: client.id, contractId,
         axes: (contract.get('analyticAxes') as AnalytiqueLigne['axes'] | undefined) ?? calcules,
-        client: eClient, contrat: eContrat,
-        prestations: services.docs.filter(d => d.get('isActive') !== false).map(d => {
-            const a = activite.get(String(d.get('activityId'))) ?? { code: '', label: '' };
-            return { serviceId: d.id, siteId: String(d.get('siteId') ?? ''), activityCode: a.code, activityLabel: a.label, analytique: analytiqueEffective(externeDe(d), d.get('numero'), 'numéro de la prestation (attribué à sa première facture)') };
-        }).sort((x, y) => x.siteId.localeCompare(y.siteId) || x.activityCode.localeCompare(y.activityCode)),
-        parSite,
-        sites: (sites as Doc[]).filter(d => d.exists).map(d => ({ siteId: d.id, nom: String(d.get('name') ?? ''), analytique: analytiqueEffective(externeDe(d), d.get('code'), 'code du site') })),
+        client: effClient(client), contrat: eContrat, prestations, parSite,
         historique: (contract.get('analyticHistory') as AnalytiqueContrat['historique'] | undefined) ?? [],
     };
 }
 
-/**
- * Numérote les prestations du contrat qui n'ont pas encore de numéro (PRS-00001…) et fige les axes du contrat.
- * Appelé à l'émission d'une facture : les ventes déjà facturées gardent leurs codes.
- */
+/** Fige les axes du contrat à sa première facture (les codes viennent des numéros, ils ne changent pas). */
 export async function figerAnalytique(contractId: string): Promise<AnalytiqueContrat> {
     const a = await analytiqueContrat(contractId);
-    const sansNumero = a.prestations.filter(p => !p.analytique.genere).map(p => p.serviceId);
-    const contrat = adminDb.collection('contracts').doc(contractId);
-    if (sansNumero.length || !(await contrat.get()).get('analyticAxes')) {
-        const compteur = adminDb.collection('config').doc('sequences');
-        await adminDb.runTransaction(async tx => {
-            const [c, k] = await Promise.all([tx.get(compteur), tx.get(contrat)]);
-            let n = Number(c.get('prestation') ?? 0);
-            const refs = sansNumero.map(id => adminDb.collection('services').doc(id));
-            const docs = refs.length ? await tx.getAll(...refs) : [];
-            for (const d of docs) if (d.exists && !d.get('numero')) tx.update(d.ref, { numero: `PRS-${String(++n).padStart(5, '0')}` });
-            tx.set(compteur, { prestation: n }, { merge: true });
-            if (!k.get('analyticAxes')) tx.update(contrat, { analyticAxes: a.axes });
-        });
-        return analytiqueContrat(contractId);
-    }
+    const ref = adminDb.collection('contracts').doc(contractId);
+    if (!(await ref.get()).get('analyticAxes')) await ref.update({ analyticAxes: a.axes });
     return a;
 }
 
-/** Analytique d'une ligne du contrat : codes du client, du contrat, de la prestation et (option) du site ; axes. */
+/** Analytique d'une ligne du contrat : codes du client, du contrat, de la prestation (activité) et, en option, du site. */
 export function analytiqueDeLigne(a: AnalytiqueContrat, line: Pick<InvoiceLineItem, 'serviceId' | 'siteId' | 'activityCode'>): AnalytiqueLigne | null {
-    const p = (line.serviceId && a.prestations.find(x => x.serviceId === line.serviceId))
-        || (line.siteId && line.activityCode && a.prestations.find(x => x.siteId === line.siteId && x.activityCode === line.activityCode))
-        || null;
-    const site = a.parSite && line.siteId ? a.sites.find(s => s.siteId === line.siteId) : undefined;
+    const p = (line.serviceId && a.prestations.find(x => x.sites.some(s => s.serviceId === line.serviceId)))
+        || (line.activityCode && a.prestations.find(x => x.activityCode === line.activityCode)) || null;
+    const s = a.parSite && p ? p.sites.find(x => x.serviceId === line.serviceId) ?? (line.siteId ? p.sites.find(x => x.siteId === line.siteId) : undefined) : undefined;
     const codes: CodesAnalytiques = Object.fromEntries(Object.entries({
-        client: a.client.code, contrat: a.contrat.code, prestation: p?.analytique.code, site: site?.analytique.code,
+        client: a.client.code, contrat: a.contrat.code, prestation: p?.analytique.code, site: s?.analytique.code,
     }).filter(([, v]) => v)) as CodesAnalytiques;
-    const fin = p?.analytique.code ? p.analytique : a.contrat.code ? a.contrat : a.client;
+    const fin = s?.analytique.code ? s.analytique : p?.analytique.code ? p.analytique : a.contrat.code ? a.contrat : a.client;
     if (!fin.code) return null;
     const activite = segment(p?.activityCode ?? line.activityCode);
     return {
@@ -157,9 +150,9 @@ export async function analytiqueAffaire(p: AffaireAnalytique): Promise<{ effecti
     const client = await adminDb.collection('clients').doc(p.clientId).get();
     if (!client.exists) throw new Error('Client de l\'affaire introuvable.');
     const contrat = p.contractId ? await adminDb.collection('contracts').doc(p.contractId).get() : null;
-    const effective = analytiqueEffective({ analyticExternal: p.analyticExternal }, segmentAffaire(p.code), 'numéro de l\'affaire');
+    const effective = analytiqueEffective({ analyticExternal: p.analyticExternal }, segmentAffaire(p.code) || null, 'numéro de l\'affaire');
     const codes: CodesAnalytiques = Object.fromEntries(Object.entries({
-        client: effClient(client).code, contrat: contrat?.exists ? analytiqueEffective(externeDe(contrat), contrat.get('contractNumber'), '').code : null, affaire: effective.code,
+        client: effClient(client).code, contrat: contrat?.exists ? analytiqueEffective(externeDe(contrat), codeGenere(contrat.get('contractNumber')), '').code : null, affaire: effective.code,
     }).filter(([, v]) => v)) as CodesAnalytiques;
     if (p.analyticAxes) return { effective, axes: p.analyticAxes, codes };
     const agencyId = p.agencyId || (client.get('agencyId') as string | undefined), sectorId = p.sectorId || (client.get('sectorId') as string | undefined);
@@ -179,15 +172,23 @@ export async function analytiqueLigneAffaire(p: AffaireAnalytique): Promise<Anal
     return e.code ? { code: e.code, codes, ...(e.genere && { genere: e.genere }), ...(e.externe && { externe: e.externe }), axes } : null;
 }
 
-const COLLECTION: Record<NiveauAnalytique, string> = { client: 'clients', contrat: 'contracts', prestation: 'services', site: 'sites' };
-
-/** Enregistre (ou retire, si vide) le code externe d'un client, d'un contrat, d'une prestation ou d'un site. */
-export async function setAnalytiqueExterne(niveau: NiveauAnalytique, id: string, valeur: string, by: string): Promise<void> {
+/**
+ * Enregistre (ou retire, si vide) un code externe : client, contrat, prestation (activité `activityId` du contrat `id`)
+ * ou site (prestation du site : `id` est la prestation du site).
+ */
+export async function setAnalytiqueExterne(niveau: NiveauAnalytique, id: string, valeur: string, by: string, activityId?: string): Promise<void> {
     const erreur = controleCodeExterne(valeur);
     if (erreur) throw new Error(`Code externe : ${erreur}`);
-    const ref = adminDb.collection(COLLECTION[niveau]).doc(id);
+    const coll = niveau === 'client' ? 'clients' : niveau === 'site' ? 'services' : 'contracts';
+    const ref = adminDb.collection(coll).doc(id);
     if (!(await ref.get()).exists) throw new Error('Élément introuvable.');
-    await ref.update({ analyticExternal: valeur.trim() || FieldValue.delete(), analyticExternalBy: by, analyticExternalAt: new Date().toISOString() });
+    const trace = { analyticExternalBy: by, analyticExternalAt: new Date().toISOString() };
+    if (niveau === 'prestation') {
+        if (!activityId || !/^[A-Za-z0-9_-]{1,64}$/.test(activityId)) throw new Error('Activité de la prestation manquante.');
+        await ref.update({ [`analyticActivites.${activityId}`]: valeur.trim() || FieldValue.delete(), ...trace });
+        return;
+    }
+    await ref.update({ analyticExternal: valeur.trim() || FieldValue.delete(), ...trace });
 }
 
 /** Active ou retire l'analytique par site d'un contrat (les factures déjà émises gardent leurs codes). */
@@ -286,7 +287,7 @@ export async function suiviVentes(debut: string, fin: string): Promise<SuiviVent
 // --- Reprise de l'existant ---
 
 export type RepriseAnalytique = {
-    /** Contrats lus ; prestations à numéroter (codes attribués avec `apply`). */
+    /** Contrats lus ; contrats dont les axes sont à figer (avec `apply`). */
     contrats: number; codesFiges: number; nonGenerables: { contrat: string; manque: string[] }[];
     documents: number; lignes: number; sansContrat: number;
 };
@@ -304,8 +305,8 @@ export async function repriseAnalytique(apply: boolean): Promise<RepriseAnalytiq
         const avant = await analytiqueContrat(c.id).catch(() => null);
         if (!avant) continue;
         out.contrats++;
-        // Prestations à numéroter (PRS-…) : elles n'ont pas encore de code Zenergya.
-        const aFiger = avant.prestations.filter(p => !p.analytique.genere).length;
+        // Contrats dont les axes ne sont pas encore figés.
+        const aFiger = (await adminDb.collection('contracts').doc(c.id).get()).get('analyticAxes') ? 0 : 1;
         out.codesFiges += aFiger;
         if (!avant.contrat.code) out.nonGenerables.push({ contrat: String(c.get('contractNumber') ?? c.id), manque: avant.contrat.manque });
         parContrat.set(c.id, apply ? await figerAnalytique(c.id) : avant);

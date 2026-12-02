@@ -6,7 +6,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '../src/lib/firebase-admin';
 import { prepareContractInvoice } from '../src/services/contract-billing-admin';
 import { createInvoice, createCreditNote } from '../src/services/firestore-admin';
-import { analytiqueContrat, figerAnalytique, reaffecterAnalytique, repriseAnalytique, setAnalytiqueExterne, setAnalytiqueParSite, suiviVentes } from '../src/services/analytique-admin';
+import { analytiqueContrat, reaffecterAnalytique, repriseAnalytique, setAnalytiqueExterne, setAnalytiqueParSite, suiviVentes } from '../src/services/analytique-admin';
 import { totauxParAxe } from '../src/lib/analytique';
 import { creditNoteAmounts } from '../src/lib/credit-notes';
 
@@ -42,25 +42,19 @@ before(async () => {
     }
 });
 
-test('émission : prestations numérotées (PRS-…) ; chaque ligne porte les codes client, contrat, prestation et ses axes', async () => {
+test('émission : chaque ligne porte les codes client, contrat, prestation (activité du contrat) et ses axes', async () => {
     const avant = await analytiqueContrat('an-k');
     assert.deepEqual([avant.client.code, avant.contrat.code, avant.contrat.origine], ['CLI08801', 'CTN08801', 'genere']);
-    assert.deepEqual(avant.prestations.map(p => p.analytique.code), [null, null]);
+    assert.deepEqual(avant.prestations.map(p => [p.activityCode, p.analytique.code, p.sites.length]), [['P2AN', 'CTN08801-P2AN', 1], ['P3AN', 'CTN08801-P3AN', 1]]);
     const { lines } = await bill('2026-01-05');
-    const n2 = (await get('services', 'an-sv2')).numero, n3 = (await get('services', 'an-sv3')).numero;
-    assert.match(n2, /^PRS-\d{5}$/);
-    assert.notEqual(n2, n3);
     assert.deepEqual(lines.map(l => [l.activityCode, l.analytique?.code, l.analytique?.codes]), [
-        ['P2AN', n2.replace('-', ''), { client: 'CLI08801', contrat: 'CTN08801', prestation: n2.replace('-', '') }],
-        ['P3AN', n3.replace('-', ''), { client: 'CLI08801', contrat: 'CTN08801', prestation: n3.replace('-', '') }],
+        ['P2AN', 'CTN08801-P2AN', { client: 'CLI08801', contrat: 'CTN08801', prestation: 'CTN08801-P2AN' }],
+        ['P3AN', 'CTN08801-P3AN', { client: 'CLI08801', contrat: 'CTN08801', prestation: 'CTN08801-P3AN' }],
     ]);
     assert.deepEqual(lines[0].analytique!.axes, {
         societe: 'ANA', agence: 'LYO', secteur: 'LN', client: 'CLI08801', contrat: 'CTN08801', activite: 'P2AN',
         companyId: 'an-co', agencyId: 'an-ag', sectorId: 'an-s1', clientId: 'an-cli', contractId: 'an-k', siteId: 'an-site',
     });
-    // Le numéro est attribué une fois : une nouvelle facture le reprend.
-    await figerAnalytique('an-k');
-    assert.equal((await get('services', 'an-sv2')).numero, n2);
 });
 
 test('axes figés : le client change de secteur, les ventes restent au secteur d\'origine ; réaffectation : nouveaux axes, codes inchangés', async () => {
@@ -74,24 +68,29 @@ test('axes figés : le client change de secteur, les ventes restent au secteur d
     assert.deepEqual([t3.lines[0].analytique!.codes?.contrat, t3.lines[0].analytique!.axes.secteur], ['CTN08801', 'LS']);
 });
 
-test('code externe propre à chaque niveau (sans héritage) ; analytique par site en option', async () => {
-    await setAnalytiqueExterne('prestation', 'an-sv3', ' 68W2/V080912-1-003 ', 'a@v.fr');
+test('code externe propre à chaque niveau (sans héritage) ; niveau site en option, sous la prestation', async () => {
+    await setAnalytiqueExterne('prestation', 'an-k', ' 68W2/V080912-1-003 ', 'a@v.fr', 'an-p3');
     await setAnalytiqueExterne('contrat', 'an-k', 'V080912-1', 'a@v.fr');
     await assert.rejects(setAnalytiqueExterne('contrat', 'an-k', 'x'.repeat(61), 'a@v.fr'), /60 caractères/);
-    await setAnalytiqueParSite('an-k', true);
-    await setAnalytiqueExterne('site', 'an-site', 'BAT-A', 'a@v.fr');
+    await assert.rejects(setAnalytiqueExterne('prestation', 'an-k', 'X', 'a@v.fr'), /Activité de la prestation manquante/);
     const a = await analytiqueContrat('an-k');
-    const n2 = (await get('services', 'an-sv2')).numero.replace('-', ''), n3 = (await get('services', 'an-sv3')).numero.replace('-', '');
-    assert.deepEqual(a.prestations.map(p => [p.activityCode, p.analytique.code, p.analytique.origine]).sort(), [['P2AN', n2, 'genere'], ['P3AN', '68W2/V080912-1-003', 'externe']]);
-    assert.deepEqual([a.contrat.code, a.contrat.genere, a.parSite, a.sites.map(s => [s.analytique.code, s.analytique.genere])], ['V080912-1', 'CTN08801', true, [['BAT-A', 'SIT08801']]]);
+    assert.deepEqual(a.prestations.map(p => [p.activityCode, p.analytique.code, p.analytique.origine]), [['P2AN', 'CTN08801-P2AN', 'genere'], ['P3AN', '68W2/V080912-1-003', 'externe']]);
+    assert.deepEqual([a.contrat.code, a.contrat.genere, a.parSite], ['V080912-1', 'CTN08801', false]);
+    // Sans l'option, pas de code de site sur la ligne ; avec, un code sous la prestation (Zenergya ou externe du site).
+    await setAnalytiqueParSite('an-k', true);
+    await setAnalytiqueExterne('site', 'an-sv2', 'BAT-A-P2', 'a@v.fr');
+    const b = await analytiqueContrat('an-k');
+    assert.deepEqual(b.prestations.map(p => p.sites.map(s => [s.nom, s.analytique.code, s.analytique.genere])), [[['Bâtiment A', 'BAT-A-P2', 'CTN08801-P2AN-S8801']], [['Bâtiment A', 'CTN08801-P3AN-S8801', 'CTN08801-P3AN-S8801']]]);
     const t4 = await bill('2026-10-05');
     const p3 = t4.lines.find(l => l.activityCode === 'P3AN')!.analytique!;
-    assert.deepEqual([p3.code, p3.externe, p3.genere, p3.codes], ['68W2/V080912-1-003', '68W2/V080912-1-003', n3, { client: 'CLI08801', contrat: 'V080912-1', prestation: '68W2/V080912-1-003', site: 'BAT-A' }]);
+    assert.deepEqual([p3.code, p3.codes], ['CTN08801-P3AN-S8801', { client: 'CLI08801', contrat: 'V080912-1', prestation: '68W2/V080912-1-003', site: 'CTN08801-P3AN-S8801' }]);
+    assert.equal(t4.lines.find(l => l.activityCode === 'P2AN')!.analytique!.codes?.site, 'BAT-A-P2');
     // Retraits : retour aux codes Zenergya ; sans l'option, plus de code de site.
     await setAnalytiqueExterne('contrat', 'an-k', '', 'a@v.fr');
+    await setAnalytiqueExterne('prestation', 'an-k', '', 'a@v.fr', 'an-p3');
     await setAnalytiqueParSite('an-k', false);
-    const b = await analytiqueContrat('an-k');
-    assert.deepEqual([b.contrat.origine, b.contrat.code, b.parSite], ['genere', 'CTN08801', false]);
+    const c = await analytiqueContrat('an-k');
+    assert.deepEqual([c.contrat.code, c.prestations.map(p => p.analytique.code), c.parSite], ['CTN08801', ['CTN08801-P2AN', 'CTN08801-P3AN'], false]);
 });
 
 test('suivi des ventes : par axe, avoir d\'annulation en négatif ; reprise d\'une facture sans analytique', async () => {
@@ -120,5 +119,5 @@ test('suivi des ventes : par axe, avoir d\'annulation en négatif ; reprise d\'u
     assert.ok(simulation.documents >= 1);
     assert.equal((await get('invoices', 'an-ancienne')).lineItems[0].analytique, undefined);
     await repriseAnalytique(true);
-    assert.equal((await get('invoices', 'an-ancienne')).lineItems[0].analytique.code, (await get('services', 'an-sv2')).numero.replace('-', ''));
+    assert.equal((await get('invoices', 'an-ancienne')).lineItems[0].analytique.code, 'CTN08801-P2AN');
 });

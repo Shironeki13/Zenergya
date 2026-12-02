@@ -1,7 +1,7 @@
 // Analytique : codes courts par niveau, code externe, totaux par axe : npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analytiqueEffective, codeGenere, codesEnClair, controleCodeCourt, proposerCodeCourt, segment, totauxParAxe, type AnalytiqueLigne } from '../src/lib/analytique';
+import { analytiqueEffective, codeGenere, codePrestation, codeSite, codesEnClair, controleCodeCourt, proposerCodeCourt, segment, totauxParAxe, type AnalytiqueLigne } from '../src/lib/analytique';
 
 test('segments et codes courts', () => {
     assert.deepEqual([segment('CLI-00012'), segment('Lyon Nord'), segment('é à ç'), segment(null)], ['CLI00012', 'LYONNORD', 'EAC', '']);
@@ -9,15 +9,17 @@ test('segments et codes courts', () => {
     assert.deepEqual([controleCodeCourt('LYO'), controleCodeCourt('L'), controleCodeCourt('LY O')], [null, 'De 2 à 8 caractères.', 'Lettres et chiffres seulement, sans espace ni accent.']);
 });
 
-test('code par niveau : numéro Zenergya sans séparateur, ou code externe propre au niveau ; rien : ce qui manque', () => {
-    assert.deepEqual([codeGenere('CLI-00012'), codeGenere('CTN-00034'), codeGenere('PRS-00187'), codeGenere(''), codeGenere(undefined)], ['CLI00012', 'CTN00034', 'PRS00187', null, null]);
-    const client = analytiqueEffective({}, 'CLI-00012', 'numéro du client');
+test('codes par niveau : client et contrat (numéros), prestation = activité du contrat, site en option ; code externe propre', () => {
+    assert.deepEqual([codeGenere('CLI-00012'), codeGenere('CTN-00034'), codeGenere(''), codeGenere(undefined)], ['CLI00012', 'CTN00034', null, null]);
+    assert.deepEqual([codePrestation('CTN-00034', 'P2'), codePrestation('CTN-00034', ''), codePrestation(null, 'P2')], ['CTN00034-P2', null, null]);
+    assert.deepEqual([codeSite('CTN00034-P2', 'SIT-00045'), codeSite('CTN00034-P2', 'SIT-12345'), codeSite(null, 'SIT-00045'), codeSite('CTN00034-P2', '')], ['CTN00034-P2-S045', 'CTN00034-P2-S12345', null, null]);
+    const client = analytiqueEffective({}, codeGenere('CLI-00012'), 'numéro du client');
     assert.deepEqual([client.code, client.origine, client.genere, client.externe, client.manque], ['CLI00012', 'genere', 'CLI00012', null, []]);
-    const ext = analytiqueEffective({ analyticExternal: ' 68W2/V080912-1-001 ' }, 'PRS-00187', 'numéro');
-    assert.deepEqual([ext.code, ext.origine, ext.genere], ['68W2/V080912-1-001', 'externe', 'PRS00187']);
-    const vide = analytiqueEffective({}, null, 'numéro de la prestation');
-    assert.deepEqual([vide.code, vide.origine, vide.manque], [null, 'aucun', ['numéro de la prestation']]);
-    assert.equal(codesEnClair({ code: 'PRS00187', codes: { client: 'CLI00012', contrat: 'CTN00034', prestation: 'PRS00187', site: 'SIT00045' } }), 'CLI00012 · CTN00034 · PRS00187 · SIT00045');
+    const ext = analytiqueEffective({ analyticExternal: ' 68W2/V080912-1-001-02 ' }, codePrestation('CTN-00034', 'P2'), 'numéro');
+    assert.deepEqual([ext.code, ext.origine, ext.genere], ['68W2/V080912-1-001-02', 'externe', 'CTN00034-P2']);
+    const vide = analytiqueEffective({}, null, 'numéro du contrat');
+    assert.deepEqual([vide.code, vide.origine, vide.manque], [null, 'aucun', ['numéro du contrat']]);
+    assert.equal(codesEnClair({ code: 'CTN00034-P2', codes: { client: 'CLI00012', contrat: 'CTN00034', prestation: 'CTN00034-P2' } }), 'CLI00012 · CTN00034 · CTN00034-P2');
     assert.equal(codesEnClair({ code: 'ANCIEN-CODE' }), 'ANCIEN-CODE');
 });
 

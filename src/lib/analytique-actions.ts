@@ -21,8 +21,13 @@ export async function getAnalytiqueClientAction(clientId: string): Promise<Resul
     try { await requireUserDans('client', clientId); return { success: true, data: plain(await analytiqueClient(clientId)) }; } catch (e) { return fail(e); }
 }
 
-export async function setAnalytiqueExterneAction(niveau: NiveauAnalytique, id: string, valeur: string): Promise<Result<null>> {
-    try { const u = await requireUserDans(niveau === 'client' ? 'client' : niveau === 'contrat' ? 'contrat' : niveau === 'site' ? 'site' : 'prestation', id); await setAnalytiqueExterne(niveau, id, valeur, u.email); return { success: true, data: null }; } catch (e) { return fail(e); }
+/** Code externe : client, contrat, prestation (activité `activityId` du contrat `id`) ou site (`id` : prestation du site). */
+export async function setAnalytiqueExterneAction(niveau: NiveauAnalytique, id: string, valeur: string, activityId?: string): Promise<Result<null>> {
+    try {
+        const u = await requireUserDans(niveau === 'client' ? 'client' : niveau === 'site' ? 'prestation' : 'contrat', id);
+        await setAnalytiqueExterne(niveau, id, valeur, u.email, activityId);
+        return { success: true, data: null };
+    } catch (e) { return fail(e); }
 }
 
 export async function reaffecterAnalytiqueAction(contractId: string, motif: string): Promise<Result<null>> {
