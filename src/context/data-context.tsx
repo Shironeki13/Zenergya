@@ -264,7 +264,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const visibles = useMemo(() => filtrerPerimetre(data, perimetre, toutVoir), [data, perimetre, toutVoir]);
   const clientsVisibles = useMemo(() => clientsDuPerimetre(data.clients, perimetre, toutVoir), [data.clients, perimetre, toutVoir]);
   const voitClient = useCallback((clientId?: string | null) => toutVoir || (!!clientId && clientsVisibles.has(clientId)), [toutVoir, clientsVisibles]);
-  const modules = useMemo(() => currentUser?.modules ?? [], [currentUser]);
+  // Droits de l'utilisateur affiché : les siens, sinon ceux du modèle de son rôle (affichage « en tant que »).
+  const roles = (visibles as { roles?: { id: string; modules?: string[] }[] }).roles;
+  const modules = useMemo(() => (Array.isArray(currentUser?.modules) ? currentUser.modules : roles?.find(r => r.id === currentUser?.roleId)?.modules ?? []), [currentUser, roles]);
 
   return (
     <DataContext.Provider value={{ ...visibles, voitClient, toutVoir, modules, isLoading, reloadData, demander, chargees, authUser, currentUser, setCurrentUser, isAdmin, isContratheque, isAcheteur, login, loginWithGoogle, logout }}>

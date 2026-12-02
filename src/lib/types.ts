@@ -959,7 +959,8 @@ export type User = {
     email: string;
     roleId: string;
     roleName?: string; // Optional for display
-    modules: string[]; // e.g., ['contracts', 'billing']
+    /** Droits par module (lib/modules) ; null ou absent : ceux du modèle de son rôle. */
+    modules?: string[] | null;
     scope: UserScope;
     /** UID Firebase Auth rattaché à la première connexion (géré côté serveur). */
     authUid?: string | null;

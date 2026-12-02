@@ -2,6 +2,7 @@
 'use client';
 import { normaliserModules, resumeModules } from '@/lib/modules';
 import { ChoixModules } from '@/components/users/choix-modules';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -204,6 +205,8 @@ const UsersSection = () => {
 
     // Permissions
     const [selectedModules, setSelectedModules] = useState<string[]>([]);
+    // Droits du rôle (modèle) ou droits propres à l'utilisateur.
+    const [suitRole, setSuitRole] = useState(true);
     const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
     const [selectedAgencyIds, setSelectedAgencyIds] = useState<string[]>([]);
     const [selectedSectorIds, setSelectedSectorIds] = useState<string[]>([]);
@@ -219,6 +222,7 @@ const UsersSection = () => {
         setAutoValidation('');
         setPlafond('');
         setSelectedModules([]);
+        setSuitRole(true);
         setSelectedCompanyIds([]);
         setSelectedAgencyIds([]);
         setSelectedSectorIds([]);
@@ -236,7 +240,8 @@ const UsersSection = () => {
             setHourlyCost(user.hourlyCost ? String(user.hourlyCost).replace('.', ',') : '');
             setAutoValidation(typeof user.autoValidationLimit === 'number' ? String(user.autoValidationLimit).replace('.', ',') : '');
             setPlafond(typeof user.validationLimit === 'number' ? String(user.validationLimit).replace('.', ',') : '');
-            setSelectedModules(normaliserModules(user.modules));
+            setSuitRole(!Array.isArray(user.modules));
+            setSelectedModules(Array.isArray(user.modules) ? normaliserModules(user.modules) : normaliserModules(roles.find(r => r.id === user.roleId)?.modules ?? []));
             setSelectedCompanyIds(user.scope?.companyIds || []);
             setSelectedAgencyIds(user.scope?.agencyIds || []);
             setSelectedSectorIds(user.scope?.sectorIds || []);
@@ -265,7 +270,8 @@ const UsersSection = () => {
                 // Vide : valeur par défaut de la société. Zéro est une vraie valeur (aucune autovalidation, ou ne valide rien).
                 autoValidationLimit: montantOuNul(autoValidation),
                 validationLimit: montantOuNul(plafond),
-                modules: selectedModules,
+                // Droits du rôle : rien de propre (null) ; le modèle du rôle s'applique, y compris ses changements à venir.
+                modules: suitRole ? null : selectedModules,
                 scope: {
                     companyIds: selectedCompanyIds,
                     agencyIds: selectedAgencyIds,
@@ -407,7 +413,7 @@ const UsersSection = () => {
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="role">Rôle</Label>
-                                <Select onValueChange={v => { setRoleId(v); const r = roles.find(x => x.id === v); /* Droits encore vides : modèle du rôle. */ if (selectedModules.length === 0 && r?.modules?.length) setSelectedModules(normaliserModules(r.modules)); }} value={roleId}>
+                                <Select onValueChange={setRoleId} value={roleId}>
                                     <SelectTrigger><SelectValue placeholder="Sélectionner un rôle" /></SelectTrigger>
                                     <SelectContent>
                                         {roles.map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
@@ -444,15 +450,29 @@ const UsersSection = () => {
                             </div>
 
                             <div className="space-y-4 border-t pt-4">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <h3 className="font-medium">Modules accessibles</h3>
-                                    {(() => {
-                                        const r = roles.find(x => x.id === roleId);
-                                        return r?.modules?.length ? <Button type="button" variant="outline" size="sm" onClick={() => setSelectedModules(normaliserModules(r.modules))}>Appliquer le modèle du rôle « {r.name} »</Button> : null;
-                                    })()}
-                                </div>
-                                <p className="text-xs text-muted-foreground">Un module coché donne tout le module (y compris ses pages à venir) ; dépliez-le pour ne cocher que certaines parties. Contrôlé à l&apos;écran et sur le serveur. {resumeModules(selectedModules)}.</p>
-                                <ChoixModules value={selectedModules} onChange={setSelectedModules} />
+                                <h3 className="font-medium">Modules accessibles</h3>
+                                {(() => {
+                                    const role = roles.find(x => x.id === roleId);
+                                    const modele = normaliserModules(role?.modules ?? []);
+                                    const affiches = suitRole ? modele : selectedModules;
+                                    return (
+                                        <>
+                                            <RadioGroup value={suitRole ? 'role' : 'propres'} className="grid gap-2 sm:grid-cols-2"
+                                                onValueChange={v => { const role_ = v === 'role'; if (!role_ && suitRole) setSelectedModules(modele); setSuitRole(role_); }}>
+                                                <Label className="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-sm font-normal">
+                                                    <RadioGroupItem value="role" className="mt-0.5" />
+                                                    <span><span className="font-medium">Droits du rôle{role ? ` « ${role.name} »` : ''}</span><span className="block text-xs text-muted-foreground">Suit le modèle du rôle, y compris ses changements (Rôles).</span></span>
+                                                </Label>
+                                                <Label className="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-sm font-normal">
+                                                    <RadioGroupItem value="propres" className="mt-0.5" />
+                                                    <span><span className="font-medium">Droits propres</span><span className="block text-xs text-muted-foreground">Cases de cet utilisateur, à la place du modèle du rôle.</span></span>
+                                                </Label>
+                                            </RadioGroup>
+                                            <p className="text-xs text-muted-foreground">Un module coché donne tout le module (y compris ses pages à venir) ; dépliez-le pour ne cocher que certaines parties. Contrôlé à l&apos;écran et sur le serveur. {resumeModules(affiches)}.{suitRole && !role?.modules?.length ? ' Ce rôle n\'a pas encore de modèle : seulement le Pilotage.' : ''}</p>
+                                            <ChoixModules key={suitRole ? `role-${roleId}` : 'propres'} value={affiches} onChange={setSelectedModules} disabled={suitRole} />
+                                        </>
+                                    );
+                                })()}
                             </div>
 
                             <div className="space-y-4 border-t pt-4">
