@@ -262,7 +262,7 @@ function nextBillableOn(input: BillingInput, invoices: Invoice[]): string | null
     return next[0] ?? null;
 }
 
-export async function prepareContractInvoice(contractId: string, invoiceDate: string, opts: { isProforma: boolean; until?: string; selection?: string[] }): Promise<PreparedInvoice> {
+export async function prepareContractInvoice(contractId: string, invoiceDate: string, opts: { isProforma: boolean; until?: string; selection?: string[]; site?: { id: string; name: string } }): Promise<PreparedInvoice> {
     const [contract, versionSnap] = await Promise.all([getContract(contractId), adminDb.collection('contracts').doc(contractId).get()]);
     if (!contract) throw new Error('Contrat non trouvé.');
     const client = await getClient(contract.clientId);
@@ -299,6 +299,7 @@ export async function prepareContractInvoice(contractId: string, invoiceDate: st
         billingVersion: Number(versionSnap.get('billingVersion') ?? 0),
         invoice: {
             contractId: contract.id,
+            ...(opts.site && { siteId: opts.site.id, siteName: opts.site.name }),
             clientId: contract.clientId,
             clientName: contract.clientName,
             date: day,
@@ -314,7 +315,7 @@ export async function prepareContractInvoice(contractId: string, invoiceDate: st
 
 /** Aperçu de la facturation manuelle d'un contrat : ce qui est dû, échéance par échéance, sans rien écrire. */
 export type ApercuFacturation = {
-    contrat: { id: string; numero: string; libelle: string; client: string; global: boolean };
+    contrat: { id: string; numero: string; libelle: string; client: string; global: boolean; parSite: boolean };
     /** Date jusqu'à laquelle les échéances sont proposées, et prochaine date où une autre deviendra facturable. */
     jusquAu: string;
     prochaine: string | null;
@@ -334,7 +335,7 @@ export async function apercuFacturation(contractId: string, jusquAu?: string): P
     if (!contract) throw new Error('Contrat non trouvé.');
     const client = await getClient(contract.clientId);
     const until = toDay(jusquAu) ?? toDay(new Date())!;
-    const contrat = { id: contract.id, numero: contract.contractNumber ?? '', libelle: contract.label ?? contract.name ?? '', client: contract.clientName, global: contract.invoicingType === 'global' };
+    const contrat = { id: contract.id, numero: contract.contractNumber ?? '', libelle: contract.label ?? contract.name ?? '', client: contract.clientName, global: contract.invoicingType === 'global', parSite: contract.invoicingType === 'par-site' };
     const vide = { contrat, jusquAu: until, prochaine: null, echeances: [], avertissements: [], paiement: null, precedent: precedentDe([]) };
     if ((contract.siteIds ?? []).length === 0) return { ...vide, blocages: ["Aucun site n'est associé à ce contrat."] };
     const [input, invoices, term] = await Promise.all([loadBillingInput(contract), getInvoicesByContract(contract.id), resolvePaymentTerm(contract, client).catch(() => null)]);

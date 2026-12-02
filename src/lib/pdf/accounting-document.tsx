@@ -56,6 +56,8 @@ export type AccountingDocumentData = {
     /** Références imprimées : contrat (numéro et libellé) et code client. */
     contractRef?: string;
     clientCode?: string;
+    /** Contrat « une facture par site » : le site facturé. */
+    siteFacture?: string;
     /** Avoir interne (facture d'origine rejetée par la plateforme) : non transmis. */
     interne?: boolean;
     /** Aperçu avant émission : sans numéro, sans valeur comptable. */
@@ -510,6 +512,7 @@ export function AccountingDocumentPdf({ data }: { data: AccountingDocumentData }
     const libelleFort = kind === 'creditNote' ? "Montant de l'avoir" : data.situation && data.situation.retention.amount !== 0 ? 'Net à payer' : 'Montant TTC';
     const references: [string, string][] = ([
         ['Contrat', data.contractRef],
+        ['Site facturé', data.siteFacture],
         ['Code client', data.clientCode],
         ['Facture(s) d\'origine', data.references?.join(', ')],
         ['Affaire', data.situation?.projectCode],

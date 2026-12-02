@@ -836,7 +836,7 @@ export default function SiteDetailsPage() {
                                     <dt className="text-muted-foreground">Contrat</dt>
                                     <dd>{contract ? <Link href={`/contracts/${contract.id}`} className="hover:underline">{contract.contractNumber || contract.label}</Link> : '—'}</dd>
                                     <dt className="text-muted-foreground">Facturation</dt>
-                                    <dd>{contract ? (contract.invoicingType === 'global' ? 'Globale (une ligne pour le contrat)' : 'Détaillée par site') : '—'}</dd>
+                                    <dd>{contract ? (contract.invoicingType === 'global' ? 'Globale (une ligne pour le contrat)' : contract.invoicingType === 'par-site' ? 'Une facture par site' : 'Détaillée par site') : '—'}</dd>
                                 </dl>
                             </CardContent>
                         </Card>

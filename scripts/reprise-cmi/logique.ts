@@ -25,6 +25,8 @@ export type Correspondances = {
     societe: string; agence: string; secteur: string; responsableFacturation: string;
     agences?: Record<string, string>;
     typeClient?: 'Public' | 'Privé';       // prime sur la contrathèque
+    /** Présentation des factures des contrats : « par-site » = une facture par site (ex. CCAP « une facture par cité »). */
+    facturation?: 'multi-site' | 'par-site' | 'global';
     typologie?: string;                    // prime sur la contrathèque
     conditionsPaiement: Record<string, string>;
     tva: Record<string, string>;           // taux → code (« 20 » → « TVA20 »)
@@ -175,7 +177,7 @@ export function reprendre(p: {
             label: `${nomLot}${marche ? ` — Marché n° ${marche}` : ''}`, company: c.societe, billingManager: c.responsableFacturation,
             startDate: debut, endDate: fin, status: 'Actif', marketType: tables.clients[0].clientType, activities: acts.join('; '),
             ...(base?.montantP2 ? { baseAmountP2: num(base.montantP2) } : {}), ...(base?.montantP3 ? { baseAmountP3: num(base.montantP3) } : {}), ...(base?.montantP3R ? { baseAmountP3R: num(base.montantP3R) } : {}),
-            billingSchedule: c.periodicites[L.find(l => l.activite === 'P2')?.periodicite ?? L[0].periodicite] ?? '', invoicingType: 'Multi-site',
+            billingSchedule: c.periodicites[L.find(l => l.activite === 'P2')?.periodicite ?? L[0].periodicite] ?? '', invoicingType: c.facturation === 'par-site' ? 'Une facture par site' : c.facturation === 'global' ? 'Globale' : 'Multi-site',
             renewal: base?.reconduction === 'OUI' ? 'oui' : 'non', tacitRenewal: base?.tacite === 'OUI' ? 'oui' : 'non',
             signedByCompany: 'oui', signedByClient: 'oui', paymentTerm: '',
             ...(revisionsLot(L, lot) && { revisions: revisionsLot(L, lot) }),

@@ -77,7 +77,7 @@ export const TERME_LABEL: Record<Terme, string> = { echoir: 'à échoir', echu: 
 // --- Données ---
 
 export type BillingContract = {
-    id: string; siteIds: string[]; activityIds: string[]; invoicingType?: 'multi-site' | 'global';
+    id: string; siteIds: string[]; activityIds: string[]; invoicingType?: 'multi-site' | 'global' | 'par-site';
     startDate: unknown; endDate: unknown; billingSchedule?: string;
     /** Révision par activité, héritée par les prestations sans règle propre. */
     revisions?: ContractRevision[];

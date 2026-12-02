@@ -192,8 +192,12 @@ const BASE: Record<ImportEntityKey, Omit<ImportEntity, 'groupe' | 'resume' | 'us
             { key: 'billingSchedule', label: 'Échéancier de facturation', type: 'text', refList: 'schedules', example: 'Trimestriel', aliases: ['echeancier', 'periodicite'] },
             {
                 key: 'invoicingType', label: 'Facturation', type: 'enum', example: 'Multi-site',
-                options: [{ value: 'multi-site', label: 'Multi-site', aliases: ['par site'] }, { value: 'global', label: 'Globale', aliases: ['global'] }],
-                help: 'Vide à la création : Multi-site.',
+                options: [
+                    { value: 'multi-site', label: 'Multi-site', aliases: ['par site', 'detaillee par site'] },
+                    { value: 'par-site', label: 'Une facture par site', aliases: ['facture par site', 'une facture par cite', 'facture par cite'] },
+                    { value: 'global', label: 'Globale', aliases: ['global'] },
+                ],
+                help: 'Multi-site : une facture détaillée par site ; une facture par site (« par cité ») ; globale. Vide à la création : Multi-site.',
             },
             { key: 'renewal', label: 'Reconduction', type: 'boolean', help: OUI_NON },
             { key: 'tacitRenewal', label: 'Tacite reconduction', type: 'boolean', help: OUI_NON },

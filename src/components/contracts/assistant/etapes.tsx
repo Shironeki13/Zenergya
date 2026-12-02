@@ -204,7 +204,7 @@ export function EtapeContrat({ b, maj, refs }: PropsEtape) {
             </Champ>
             <div className="grid gap-4 md:grid-cols-4">
                 <Champ label="Facturation" pdf={<LuPdf b={b} champ="contrat.invoicingType" />}>
-                    <Choix value={c.invoicingType} onChange={v => majC({ invoicingType: v as 'multi-site' | 'global' })} options={[{ value: 'multi-site', label: 'Détaillée par site' }, { value: 'global', label: 'Globale' }]} />
+                    <Choix value={c.invoicingType} onChange={v => majC({ invoicingType: v as 'multi-site' | 'global' | 'par-site' })} options={[{ value: 'multi-site', label: 'Détaillée par site' }, { value: 'par-site', label: 'Une facture par site' }, { value: 'global', label: 'Globale' }]} />
                 </Champ>
                 <Champ label="Périodicité par défaut" aide="Proposée pour chaque prestation."><Choix value={c.scheduleId} onChange={v => majC({ scheduleId: v })} options={refs.schedules.map(s => ({ value: s.id, label: s.name }))} /></Champ>
                 <Champ label="Terme par défaut"><Choix value={c.termId} onChange={v => majC({ termId: v })} options={refs.terms.map(t => ({ value: t.id, label: t.name }))} /></Champ>

@@ -410,7 +410,8 @@ export type Contract = {
     signedByClient?: boolean;
 
     // Contract conditions
-    invoicingType: 'multi-site' | 'global';
+    /** Présentation : une facture détaillée par site, une facture globale, ou une facture par site (« une facture par cité »). */
+    invoicingType: 'multi-site' | 'global' | 'par-site';
     renewal: boolean;
     renewalDuration?: string;
     tacitRenewal: boolean;
@@ -712,6 +713,9 @@ export type Invoice = {
     invoiceNumber?: string; // Chronological invoice number, optional for proforma
     proformaNumber?: string; // Référence du proforma (PRO-AAAAMM-XXXXXX), hors numérotation des factures
     contractId: string;
+    /** Contrat « une facture par site » : le site facturé. */
+    siteId?: string;
+    siteName?: string;
     clientId: string;
     clientName: string; // Denormalized
     date: string; // ISO String date
@@ -981,6 +985,8 @@ export const GenerateInvoiceOutputSchema = z.object({
     success: z.boolean(),
     invoiceId: z.string().optional(),
     invoiceNumber: z.string().optional(),
+    /** Contrat « une facture par site » : toutes les factures émises (une par site). */
+    invoices: z.array(z.object({ invoiceId: z.string(), invoiceNumber: z.string().optional(), site: z.string() })).optional(),
     error: z.string().optional(),
 });
 export type GenerateInvoiceOutput = z.infer<typeof GenerateInvoiceOutputSchema>;

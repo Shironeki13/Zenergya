@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '../src/lib/firebase-admin';
 import { apercuFacturation, prepareContractInvoice, previewBatchBilling } from '../src/services/contract-billing-admin';
+import { emettreParSite } from '../src/services/emission-par-site-admin';
 import { apercuPdf } from '../src/services/document-archive';
 import { creerFactureEnergie, facturesEnergieDuSite, modifierFactureEnergie, supprimerFactureEnergie } from '../src/services/factures-energie-admin';
 import { createInvoice } from '../src/services/firestore-admin';
@@ -30,7 +31,7 @@ before(async () => {
 
 test('aperçu : échéances dues à la date, prochaine échéance, conditions de paiement ; rien écrit', async () => {
     const a = await apercuFacturation('fman-k', '2031-04-01');
-    assert.deepEqual(a.contrat, { id: 'fman-k', numero: 'CTN-09931', libelle: 'Sous-station', client: 'Client Manuel', global: false });
+    assert.deepEqual(a.contrat, { id: 'fman-k', numero: 'CTN-09931', libelle: 'Sous-station', client: 'Client Manuel', global: false, parSite: false });
     assert.deepEqual(a.echeances.map(e => [e.activite, e.debut, e.fin, e.montant]), [
         ['P2M', '2031-01-01', '2031-03-31', 2100], ['P3M', '2031-01-01', '2031-03-31', 775],
         ['P2M', '2031-04-01', '2031-06-30', 2100], ['P3M', '2031-04-01', '2031-06-30', 775],
@@ -135,4 +136,31 @@ test('refacturation à l\'euro l\'euro : facture du fournisseur saisie, proposé
     assert.deepEqual(suite.echeances.map(e => e.montant), [990]);
     await supprimerFactureEnergie(f2);
     assert.deepEqual((await apercuFacturation('fman-k3', '2031-03-31')).echeances, []);
+});
+
+test('une facture par site : la sélection est répartie par site, une facture (numéro, site) par site ; le reste demeure dû', async () => {
+    await set('contracts', 'fman-ps', {
+        contractNumber: 'CTN-09941', label: 'Cités', clientId: 'fman-cli', clientName: 'Client Manuel', companyId: 'fman-co', status: 'Actif', validationStatus: 'validated',
+        startDate: paris('2031-01-01'), endDate: paris('2033-12-31'), billingSchedule: 'Trimestriel', siteIds: ['fman-ps1', 'fman-ps2'], activityIds: ['fman-p2', 'fman-p3'], invoicingType: 'par-site',
+    });
+    await set('sites', 'fman-ps1', { code: 'SIT-09941', name: 'Cité Alpha', contractId: 'fman-ps', termId: 'fman-echoir', amounts: [{ activityId: 'fman-p2', amount: 4000 }] });
+    await set('sites', 'fman-ps2', { code: 'SIT-09942', name: 'Cité Bêta', contractId: 'fman-ps', termId: 'fman-echoir', amounts: [{ activityId: 'fman-p2', amount: 8000 }, { activityId: 'fman-p3', amount: 1200 }] });
+    const a = await apercuFacturation('fman-ps', '2031-01-01');
+    assert.equal(a.contrat.parSite, true);
+    assert.deepEqual(a.echeances.map(e => [e.site, e.siteIds, e.activite]), [['Cité Alpha', ['fman-ps1'], 'P2M'], ['Cité Bêta', ['fman-ps2'], 'P2M'], ['Cité Bêta', ['fman-ps2'], 'P3M']]);
+    // Facturation groupée (sans sélection) : une facture par site, au nom du site.
+    const r = await emettreParSite({ contractId: 'fman-ps', invoiceDate: '2031-01-02', isProforma: false, until: '2031-01-01' }, '2031-01-02');
+    assert.equal(r.success, true, r.error);
+    assert.deepEqual(r.invoices?.map(f => f.site), ['Cité Alpha', 'Cité Bêta']);
+    const factures = (await adminDb.collection('invoices').where('contractId', '==', 'fman-ps').get()).docs.map(d => d.data());
+    const parSite = Object.fromEntries(factures.map(f => [f.siteName, f]));
+    assert.deepEqual([Object.keys(parSite).sort(), parSite['Cité Alpha'].subtotal, parSite['Cité Bêta'].subtotal, parSite['Cité Bêta'].siteId], [['Cité Alpha', 'Cité Bêta'], 1000, 2300, 'fman-ps2']);
+    assert.ok(parSite['Cité Alpha'].invoiceNumber && parSite['Cité Alpha'].invoiceNumber !== parSite['Cité Bêta'].invoiceNumber);
+    assert.ok(parSite['Cité Bêta'].lineItems.every((l: { siteId: string }) => l.siteId === 'fman-ps2'));
+    // Rien de plus à facturer au même trimestre ; facturation manuelle : la sélection d'un seul site → une seule facture.
+    assert.deepEqual((await apercuFacturation('fman-ps', '2031-01-01')).echeances, []);
+    const t2 = await apercuFacturation('fman-ps', '2031-04-01');
+    const beta = t2.echeances.filter(e => e.site === 'Cité Bêta').map(e => e.id);
+    const m = await emettreParSite({ contractId: 'fman-ps', invoiceDate: '2031-04-02', isProforma: true, until: '2031-04-01', selection: beta }, '2031-04-02');
+    assert.deepEqual([m.success, m.invoices?.map(f => f.site)], [true, ['Cité Bêta']]);
 });

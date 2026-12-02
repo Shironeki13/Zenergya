@@ -5,7 +5,7 @@ import { controlesEmission, precedentDe } from '../src/lib/billing/controle';
 import type { EcheanceDue } from '../src/lib/billing/selection';
 
 const e = (id: string, cle: string, debut: string, fin: string, montant: number, plus: Partial<EcheanceDue> = {}): EcheanceDue => ({
-    id, cles: [cle], activite: 'P2', libelle: 'Conduite', site: 'Alpha', debut, fin, facturableLe: debut, montant, revise: false, prorata: false, lignes: [], ...plus,
+    id, cles: [cle], activite: 'P2', libelle: 'Conduite', site: 'Alpha', siteIds: ['alpha'], debut, fin, facturableLe: debut, montant, revise: false, prorata: false, lignes: [], ...plus,
 });
 const facture = (numero: string, date: string, lignes: [string, string, string, number][], plus: object = {}) => ({
     invoiceNumber: numero, date, status: 'due', subtotal: lignes.reduce((a, l) => a + l[3], 0),

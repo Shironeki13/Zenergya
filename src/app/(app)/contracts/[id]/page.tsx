@@ -486,7 +486,7 @@ export default function ContractDetailPage() {
             <span aria-hidden>·</span>
             <span>{sites.length} site{sites.length > 1 ? 's' : ''}</span>
             <span aria-hidden>·</span>
-            <span>{contract.invoicingType === 'global' ? 'Facturation globale' : 'Facturation par site'}</span>
+            <span>{contract.invoicingType === 'global' ? 'Facturation globale' : contract.invoicingType === 'par-site' ? 'Une facture par site' : 'Facturation par site'}</span>
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -547,7 +547,7 @@ export default function ContractDetailPage() {
                   <LigneInfo libelle="Périodicité">{sites[0]?.billingSchedule || contract.billingSchedule || <Vide texte="Non définie" />}</LigneInfo>
                   <LigneInfo libelle="Présentation">
                     {/* Présentation des factures : modifiable à tout moment, s'applique aux factures suivantes. */}
-                    <Select value={contract.invoicingType === 'global' ? 'global' : 'multi-site'} onValueChange={async v => {
+                    <Select value={contract.invoicingType === 'global' || contract.invoicingType === 'par-site' ? contract.invoicingType : 'multi-site'} onValueChange={async v => {
                       try {
                         await updateContract(contract.id, { invoicingType: v as Contract['invoicingType'] });
                         setContract(k => (k ? { ...k, invoicingType: v as Contract['invoicingType'] } : k));
@@ -560,6 +560,7 @@ export default function ContractDetailPage() {
                       <SelectTrigger className="h-8 w-full max-w-sm" aria-label="Présentation des factures"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="multi-site">{`Détaillée par site (${sites.length} site${sites.length > 1 ? 's' : ''})`}</SelectItem>
+                        <SelectItem value="par-site">{`Une facture par site (${sites.length} facture${sites.length > 1 ? 's' : ''} par échéance)`}</SelectItem>
                         <SelectItem value="global">Globale : une ligne par activité</SelectItem>
                       </SelectContent>
                     </Select>

@@ -28,7 +28,7 @@ const eur = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', curren
 const jourParis = (d: string) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
 const aujourdhui = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 
-type Emise = { id: string; numero?: string; proforma: boolean; total: number; contrat: string };
+type Emise = { id: string; numero?: string; proforma: boolean; total: number; contrat: string; factures?: { invoiceId: string; invoiceNumber?: string; site: string }[] };
 
 function Facturation() {
     const { contracts, clients, sites, isLoading } = useData();
@@ -98,6 +98,8 @@ function Facturation() {
 
     const dues = apercu?.echeances ?? [];
     const totaux = useMemo(() => vatTotals(lignesRetenues(dues, selection)), [dues, selection]);
+    // Contrat « une facture par site » : autant de factures que de sites dans la sélection.
+    const nbFacturesSite = apercu?.contrat.parSite ? new Set(dues.filter(e => selection.includes(e.id)).flatMap(e => e.siteIds)).size : 0;
     // Contrat › sites › prestations : échéances regroupées par site (facturation globale : un seul groupe).
     const groupes = useMemo(() => {
         const m = new Map<string, EcheanceDue[]>();
@@ -148,8 +150,13 @@ function Facturation() {
         setEnvoi(proforma ? 'proforma' : 'facture');
         const r = await generateInvoice({ contractId: apercu.contrat.id, invoiceDate: date, isProforma: proforma, until: horizon(selection), selection });
         setEnvoi(null);
-        if (!r.success || !r.invoiceId) { toast({ title: 'Émission impossible', description: r.error ?? 'Erreur inconnue.', variant: 'destructive' }); void charger(apercu.contrat.id); return; }
-        setEmise({ id: r.invoiceId, numero: r.invoiceNumber, proforma, total: totaux.total, contrat: [apercu.contrat.numero, apercu.contrat.client].filter(Boolean).join(' · ') });
+        if (!r.success || !r.invoiceId) {
+            toast({ title: 'Émission impossible', description: r.error ?? 'Erreur inconnue.', variant: 'destructive' });
+            // Une facture par site : celles déjà émises restent émises, on les montre.
+            if (r.invoices?.length) setEmise({ id: r.invoices[0].invoiceId, numero: r.invoices[0].invoiceNumber, proforma, total: 0, contrat: [apercu.contrat.numero, apercu.contrat.client].filter(Boolean).join(' · '), factures: r.invoices });
+            void charger(apercu.contrat.id); return;
+        }
+        setEmise({ id: r.invoiceId, numero: r.invoiceNumber, proforma, total: totaux.total, contrat: [apercu.contrat.numero, apercu.contrat.client].filter(Boolean).join(' · '), ...(r.invoices && r.invoices.length > 1 && { factures: r.invoices }) });
         // Ce qui reste dû après cette facture, et la file sans ce qui vient d'être facturé.
         void charger(apercu.contrat.id);
         void chargerFile();
@@ -259,10 +266,23 @@ function Facturation() {
                 <Card className="border-emerald-500/50">
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2 text-base"><CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                            {emise.proforma ? 'Proforma créé' : `Facture ${emise.numero ?? ''} émise`}
+                            {emise.factures ? `${emise.factures.length} ${emise.proforma ? 'proformas créés' : 'factures émises'} (une par site)` : emise.proforma ? 'Proforma créé' : `Facture ${emise.numero ?? ''} émise`}
                         </CardTitle>
-                        <CardDescription>{emise.contrat} — {eur(emise.total)} TTC{emise.proforma ? ' — sans valeur comptable, à transformer en facture depuis la liste des factures' : ''}</CardDescription>
+                        <CardDescription>{emise.contrat}{emise.total ? ` — ${eur(emise.total)} TTC` : ''}{emise.proforma ? ' — sans valeur comptable, à transformer en facture depuis la liste des factures' : ''}</CardDescription>
                     </CardHeader>
+                    {emise.factures && (
+                        <CardContent className="pb-2">
+                            <div className="max-h-64 divide-y overflow-y-auto rounded-md border text-sm">
+                                {emise.factures.map(f => (
+                                    <div key={f.invoiceId} className="flex items-center gap-3 px-3 py-1.5">
+                                        <span className="w-36 shrink-0 font-mono text-xs">{f.invoiceNumber ?? 'Proforma'}</span>
+                                        <span className="min-w-0 flex-1 truncate">{f.site}</span>
+                                        <a href={`/api/documents/invoices/${f.invoiceId}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><FileText className="h-3.5 w-3.5" />PDF</a>
+                                    </div>
+                                ))}
+                            </div>
+                        </CardContent>
+                    )}
                     <CardContent className="flex flex-wrap gap-2">
                         <Button asChild><a href={`/api/documents/invoices/${emise.id}`} target="_blank" rel="noopener noreferrer"><FileText className="mr-2 h-4 w-4" />Ouvrir le PDF</a></Button>
                         <Button asChild variant="outline"><Link href={`/invoices/${emise.id}`}><Receipt className="mr-2 h-4 w-4" />Voir le détail</Link></Button>
@@ -283,7 +303,7 @@ function Facturation() {
                             </a>
                         </CardTitle>
                         <CardDescription>
-                            Échéances facturables au {frDay(apercu.jusquAu)}{apercu.contrat.global ? ' — facturation globale (une ligne par activité)' : ''}. Ce qui est dû aujourd'hui est coché ; décochez ce que vous ne facturez pas maintenant.
+                            Échéances facturables au {frDay(apercu.jusquAu)}{apercu.contrat.global ? ' — facturation globale (une ligne par activité)' : apercu.contrat.parSite ? ' — une facture par site' : ''}. Ce qui est dû aujourd'hui est coché ; décochez ce que vous ne facturez pas maintenant.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -424,8 +444,8 @@ function Facturation() {
                             <Button variant="ghost" size="sm" className="mr-auto" onClick={() => setVoirPdf(v => !v)}>
                                 {voirPdf ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}{voirPdf ? "Masquer l'aperçu" : "Afficher l'aperçu"}
                             </Button>
-                            <Button variant="outline" disabled={bloque} onClick={() => emettre(true)}>{envoi === 'proforma' ? 'Création…' : 'Créer un proforma'}</Button>
-                            <Button disabled={bloque || !verifie} title={verifie ? undefined : "Confirmez d'abord l'écart signalé"} onClick={() => emettre(false)}>{envoi === 'facture' ? 'Émission…' : `Émettre la facture — ${eur(totaux.total)}`}</Button>
+                            <Button variant="outline" disabled={bloque} onClick={() => emettre(true)}>{envoi === 'proforma' ? 'Création…' : nbFacturesSite > 1 ? `Créer ${nbFacturesSite} proformas` : 'Créer un proforma'}</Button>
+                            <Button disabled={bloque || !verifie} title={verifie ? undefined : "Confirmez d'abord l'écart signalé"} onClick={() => emettre(false)}>{envoi === 'facture' ? 'Émission…' : nbFacturesSite > 1 ? `Émettre ${nbFacturesSite} factures (une par site) — ${eur(totaux.total)}` : `Émettre la facture — ${eur(totaux.total)}`}</Button>
                         </div>
                     </CardContent>
                 </Card>

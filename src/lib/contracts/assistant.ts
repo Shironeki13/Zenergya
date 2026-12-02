@@ -33,7 +33,7 @@ export type Brouillon = {
     client: { mode: 'existant' | 'nouveau'; clientId: string; nouveau: NouveauClient };
     contrat: {
         label: string; startDate: string; endDate: string; marketType: '' | 'Marché Privé' | 'Marché Public'; activityIds: string[];
-        invoicingType: 'multi-site' | 'global'; scheduleId: string; termId: string; vatRateId: string;
+        invoicingType: 'multi-site' | 'global' | 'par-site'; scheduleId: string; termId: string; vatRateId: string;
         renewal: boolean; tacitRenewal: boolean; renewalDuration: string; noticePeriod: string; billingManagerId: string;
     };
     /** Sites existants du client à rattacher (sans contrat) et nouveaux sites. */

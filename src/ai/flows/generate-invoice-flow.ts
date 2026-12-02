@@ -12,6 +12,8 @@ import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { createInvoice } from '@/services/firestore-admin';
 import { prepareContractInvoice } from '@/services/contract-billing-admin';
+import { getContract } from '@/services/firestore-admin';
+import { emettreParSite } from '@/services/emission-par-site-admin';
 import { archiveDocumentSafely } from '@/services/document-archive';
 import { toDay } from '@/lib/services/site-amounts';
 import { requireUser } from '@/lib/auth/server';
@@ -41,6 +43,8 @@ const generateInvoiceFlow = ai.defineFlow(
       const { contractId, isProforma, until, selection } = input;
       // Une pièce n'est ni antidatée ni postdatée : la date de la facture est toujours celle du jour.
       const invoiceDate = toDay(new Date())!;
+      const contrat = await getContract(contractId);
+      if (contrat?.invoicingType === 'par-site') return emettreParSite(input, invoiceDate);
       // Échéances facturables jusqu'à la date (terme et périodicité de chaque prestation), TVA par ligne, prorata
       // au jour près, totaux par taux, échéance de paiement : voir lib/billing/contract-billing.
       const { invoice: newInvoice, company, billingVersion } = await prepareContractInvoice(contractId, invoiceDate, { isProforma, until, selection });
@@ -67,3 +71,4 @@ const generateInvoiceFlow = ai.defineFlow(
     }
   }
 );
+

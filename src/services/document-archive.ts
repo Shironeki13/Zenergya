@@ -136,6 +136,7 @@ async function load(kind: ArchivedKind, id: string): Promise<Loaded> {
                 ...annexesDe(invoice.lineItems),
                 ...(paymentTerms && { paymentTerms }),
                 ...referencesDe(contrat, client),
+                ...(invoice.siteName && { siteFacture: invoice.siteName }),
                 ...(await mentions(invoice, bloc)),
             },
         };

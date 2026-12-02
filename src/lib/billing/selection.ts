@@ -20,6 +20,8 @@ export type EcheanceDue = {
     libelle: string;
     /** Site, ou nombre de sites en facturation globale. */
     site: string;
+    /** Sites couverts (un seul hors facturation globale). */
+    siteIds: string[];
     debut: string;
     fin: string;
     facturableLe: string;
@@ -74,6 +76,7 @@ export function echeancesDues(due: Pick<DueResult, 'echeances' | 'lines' | 'bloq
             libelle: refac ? `${refac.fournisseur}, facture n° ${refac.numero} du ${refac.date.split('-').reverse().join('/')}`
                 : [e.item.activity.label, es.length === 1 ? e.item.label : undefined].filter(Boolean).join(' — '),
             site: sites.length === 1 ? sites[0] : `${sites.length} sites`,
+            siteIds: [...new Set(es.map(x => x.item.site.id))],
             debut, fin,
             facturableLe: es.map(x => x.billableOn).sort().at(-1)!,
             montant: Math.round(lignes.reduce((a, l) => a + l.total, 0) * 100) / 100,

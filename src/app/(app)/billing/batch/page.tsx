@@ -104,7 +104,8 @@ export default function BatchBillingPage() {
             if (successfulGenerations.length > 0) {
                 toast({
                     title: 'Génération terminée',
-                    description: `${successfulGenerations.length} factures sur ${itemsToGenerate.length} ont été générées avec succès.`
+                    // Un contrat « une facture par site » émet plusieurs factures.
+                    description: `${successfulGenerations.reduce((t, r) => t + (('invoices' in r && r.invoices?.length) || 1), 0)} facture(s) émise(s) pour ${successfulGenerations.length} contrat(s) sur ${itemsToGenerate.length}.`
                 });
             }
 
