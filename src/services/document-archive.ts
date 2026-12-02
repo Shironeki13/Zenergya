@@ -193,6 +193,7 @@ export async function apercuPdf(p: { invoice: Omit<Invoice, 'id' | 'invoiceNumbe
         ...annexesDe(invoice.lineItems),
         ...(paymentTerms && { paymentTerms }),
         ...referencesDe({ contractNumber: p.contract.contractNumber, label: p.contract.label, name: p.contract.name } as Contract, client),
+        ...(invoice.siteName && { siteFacture: invoice.siteName }),
         ...(await mentions(invoice as Invoice, bloc)),
     });
 }

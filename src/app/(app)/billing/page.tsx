@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Info, Eye, EyeOff, FileText, Loader2, Receipt, Maximize2, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Eye, EyeOff, FileText, Loader2, Receipt, Maximize2, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { PastilleActivite } from '@/components/ui/pastilles';
@@ -127,14 +127,24 @@ function Facturation() {
     const verifie = !aConfirmer || confirme === cleAlertes;
     const horizon = (sel: string[]) => { const u = dues.filter(e => sel.includes(e.id)).map(e => e.facturableLe).sort().at(-1); return u && apercu && u > apercu.jusquAu ? u : apercu?.jusquAu; };
 
-    const cleApercu = apercu && voirPdf && selection.length > 0 && anomalies.length === 0 && apercu.blocages.length === 0 && !emise ? `${apercu.contrat.id}|${date}|${selection.join(',')}` : null;
+    // Une facture par site : l'aperçu montre une facture à la fois (celle d'un site), comme à l'émission.
+    const sitesFactures = useMemo(() => {
+        if (!apercu?.contrat.parSite) return [];
+        const m = new Map<string, { id: string; nom: string; ids: string[] }>();
+        for (const e of dues) if (selection.includes(e.id)) { const id = e.siteIds[0] ?? ''; const g = m.get(id) ?? { id, nom: e.site, ids: [] }; g.ids.push(e.id); m.set(id, g); }
+        return [...m.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    }, [apercu, dues, selection]);
+    const [rangSite, setRangSite] = useState(0);
+    const siteApercu = sitesFactures.length ? sitesFactures[Math.min(rangSite, sitesFactures.length - 1)] : null;
+    const selectionApercu = siteApercu ? siteApercu.ids : selection;
+    const cleApercu = apercu && voirPdf && selection.length > 0 && anomalies.length === 0 && apercu.blocages.length === 0 && !emise ? `${apercu.contrat.id}|${date}|${selectionApercu.join(',')}` : null;
     useEffect(() => {
         if (!cleApercu || !apercu) { setPdf(p => { if (p.url) URL.revokeObjectURL(p.url); return {}; }); return; }
         const n = ++demande.current;
         setPdf(p => ({ ...p, calcul: true, erreur: undefined }));
         const t = setTimeout(async () => {
             try {
-                const r = await fetch('/api/documents/apercu', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contractId: apercu.contrat.id, invoiceDate: date, until: horizon(selection), selection }) });
+                const r = await fetch('/api/documents/apercu', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contractId: apercu.contrat.id, invoiceDate: date, until: horizon(selection), selection: selectionApercu, ...(siteApercu && { site: { id: siteApercu.id, name: siteApercu.nom } }) }) });
                 if (n !== demande.current) return;
                 if (!r.ok) { const e = await r.json().catch(() => ({})); setPdf(p => { if (p.url) URL.revokeObjectURL(p.url); return { erreur: e.error ?? 'Aperçu impossible.' }; }); return; }
                 const url = URL.createObjectURL(await r.blob());
@@ -454,8 +464,15 @@ function Facturation() {
         {voirPdf && apercu && !emise && (pdf.url || pdf.erreur) && (
             <div className="xl:sticky xl:top-4 xl:self-start">
                 <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-                    Aperçu de la facture {pdf.calcul && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                    <span className="text-xs font-normal text-muted-foreground">sans numéro tant qu'elle n'est pas émise</span>
+                    {siteApercu ? (
+                        <span className="flex min-w-0 items-center gap-1">
+                            <Button variant="ghost" size="icon" className="h-7 w-7" disabled={sitesFactures.indexOf(siteApercu) === 0} onClick={() => setRangSite(sitesFactures.indexOf(siteApercu) - 1)} aria-label="Facture précédente"><ChevronLeft className="h-4 w-4" /></Button>
+                            <span className="whitespace-nowrap">Facture {sitesFactures.indexOf(siteApercu) + 1}/{sitesFactures.length}</span>
+                            <Button variant="ghost" size="icon" className="h-7 w-7" disabled={sitesFactures.indexOf(siteApercu) === sitesFactures.length - 1} onClick={() => setRangSite(sitesFactures.indexOf(siteApercu) + 1)} aria-label="Facture suivante"><ChevronRight className="h-4 w-4" /></Button>
+                            <span className="truncate font-normal text-muted-foreground">— {siteApercu.nom}</span>
+                        </span>
+                    ) : 'Aperçu de la facture'} {pdf.calcul && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                    {!siteApercu && <span className="text-xs font-normal text-muted-foreground">sans numéro tant qu'elle n'est pas émise</span>}
                     {pdf.url && <Button asChild variant="outline" size="sm" className="ml-auto"><a href={pdf.url} target="_blank" rel="noopener noreferrer"><Maximize2 className="mr-2 h-4 w-4" />Ouvrir en grand</a></Button>}
                 </div>
                 {pdf.erreur ? <p className="text-sm text-destructive">{pdf.erreur}</p>

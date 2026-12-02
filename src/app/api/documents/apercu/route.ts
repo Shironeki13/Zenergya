@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
  * Même calcul que l'émission, à la date du jour ; rien n'est écrit.
  */
 export async function POST(request: NextRequest) {
-    let corps: { contractId?: unknown; invoiceDate?: unknown; until?: unknown; selection?: unknown };
+    let corps: { contractId?: unknown; invoiceDate?: unknown; until?: unknown; selection?: unknown; site?: { id?: unknown; name?: unknown } };
     try { corps = await request.json(); } catch { return NextResponse.json({ error: 'Demande illisible.' }, { status: 400 }); }
     const contractId = String(corps.contractId ?? '');
     const selection = Array.isArray(corps.selection) ? corps.selection.filter((x): x is string => typeof x === 'string').slice(0, 500) : [];
@@ -24,7 +24,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: (error as Error).message }, { status });
     }
     try {
-        const p = await prepareContractInvoice(contractId, toDay(new Date())!, { isProforma: true, until: typeof corps.until === 'string' ? corps.until : undefined, selection });
+        // Contrat « une facture par site » : aperçu de la facture d'un site (la sélection ne porte que sur lui).
+        const site = corps.site && typeof corps.site.id === 'string' && typeof corps.site.name === 'string' ? { id: corps.site.id, name: corps.site.name.slice(0, 200) } : undefined;
+        const p = await prepareContractInvoice(contractId, toDay(new Date())!, { isProforma: true, until: typeof corps.until === 'string' ? corps.until : undefined, selection, ...(site && { site }) });
         const buffer = await apercuPdf(p);
         return new NextResponse(new Uint8Array(buffer), {
             headers: { 'Content-Type': 'application/pdf', 'Content-Length': String(buffer.length), 'Content-Disposition': 'inline; filename="Apercu.pdf"', 'Cache-Control': 'private, no-store' },
