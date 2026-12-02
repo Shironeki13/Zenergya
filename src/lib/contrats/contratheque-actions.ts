@@ -1,8 +1,9 @@
 'use server';
 
-import { requireAdmin } from '@/lib/auth/server';
 import { gardePerimetre, requireUserDans } from '@/lib/auth/perimetre-server';
-import { ajouterAnnexe, documentsContrat, retirerAnnexe, type DocumentsContrat } from '@/services/contratheque-admin';
+import { ajouterAnnexe, documentsContrat, montantReviseContratheque, retirerAnnexe, type DocumentsContrat } from '@/services/contratheque-admin';
+import { requireAdmin, requireUser } from '@/lib/auth/server';
+import type { MontantPrestations } from '@/lib/contrats/contratheque';
 import type { AnnexeContrat } from '@/lib/types';
 
 /** Contrathèque : consultation des documents d'un contrat (périmètre) ; annexes ajoutées ou retirées par un administrateur. */
@@ -29,5 +30,15 @@ export async function retirerAnnexeAction(contractId: string, annexeId: string):
         await gardePerimetre(u).exiger('contrat', contractId);
         await retirerAnnexe(contractId, annexeId);
         return { success: true, data: null };
+    } catch (e) { return fail(e); }
+}
+
+/** Montant annuel HT des prestations en vigueur, au prix révisé du jour, sur le périmètre de l'utilisateur. */
+export async function montantReviseAction(): Promise<Result<MontantPrestations>> {
+    try {
+        const u = await requireUser();
+        const clients = await gardePerimetre(u).clients();
+        const aujourdhui = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+        return { success: true, data: plain(await montantReviseContratheque(clients ?? null, aujourdhui)) };
     } catch (e) { return fail(e); }
 }

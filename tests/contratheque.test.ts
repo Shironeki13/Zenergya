@@ -1,7 +1,7 @@
 // Contrathèque : arborescence, état des contrats, documents classés par typologie (calcul pur) : npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arborescence, classerDocuments, etatContrat, jour } from '../src/lib/contrats/contratheque';
+import { arborescence, classerDocuments, etatContrat, indicateursContratheque, jour, montantPrestations } from '../src/lib/contrats/contratheque';
 
 const AUJ = '2026-12-01';
 
@@ -69,4 +69,29 @@ test('jour à Paris d\'une date stockée : ISO avec heure (minuit à Paris), { s
     assert.equal(jour({ seconds: Date.parse('2023-06-30T22:00:00Z') / 1000, nanoseconds: 0 }), '2023-07-01');
     assert.equal(jour('2029-06-30'), '2029-06-30');
     assert.equal(jour(null), null);
+});
+
+test('indicateurs : contrats par état, montant des prestations en vigueur par activité, échéances sous 6 mois, par agence', () => {
+    const contrats = [
+        { id: 'k1', clientId: 'c1', status: 'Actif', endDate: '2027-03-31', contractNumber: 'CTN-1', label: 'Lot 1', clientName: '13 HABITAT' },
+        { id: 'k2', clientId: 'c1', status: 'Actif', endDate: '2029-06-30', contractNumber: 'CTN-2' },
+        { id: 'k3', clientId: 'c2', status: 'Actif', endDate: '2026-12-20', contractNumber: 'CTN-3' },
+        { id: 'k4', clientId: 'c2', status: 'Résilié' }, { id: 'k5', clientId: 'c2', status: 'Actif', validationStatus: 'pending_validation' },
+    ];
+    const services = [
+        { contractId: 'k1', activityId: 'p2', price: 1000, startDate: '2023-07-01' }, { contractId: 'k2', activityId: 'p2', price: 500.5 },
+        { contractId: 'k2', activityId: 'p3', price: 300 }, { contractId: 'k3', activityId: 'p1', price: 0, p1Mode: 'releve' },
+        { contractId: 'k1', activityId: 'p3', price: 999, endDate: '2025-12-31' },   // terminée
+        { contractId: 'k1', activityId: 'p3', price: 888, isActive: false },         // inactive
+        { contractId: 'k4', activityId: 'p2', price: 777 },                          // contrat résilié
+    ];
+    const i = indicateursContratheque(contrats, services, [{ id: 'p1', code: 'P1' }, { id: 'p2', code: 'P2' }, { id: 'p3', code: 'P3' }],
+        [{ id: 'c1', agencyId: 'm' }, { id: 'c2', agencyId: 'l' }], [{ id: 'm', name: 'Marseille' }, { id: 'l', name: 'Lyon' }], AUJ);
+    assert.deepEqual([i.actifs, i.enValidation, i.termines, i.resilies], [3, 1, 0, 1]);
+    assert.deepEqual(i.montant, { total: 1800.5, parActivite: [{ code: 'P2', montant: 1500.5 }, { code: 'P3', montant: 300 }], variables: 1, nonRevisees: 0, revise: false });
+    // Au prix révisé : coefficient par prestation ; incalculable → prix de base, compté à part.
+    const r = montantPrestations(contrats, services, [{ id: 'p2', code: 'P2' }, { id: 'p3', code: 'P3' }], AUJ, s => (s.activityId === 'p2' ? 1.1 : null));
+    assert.deepEqual([r.total, r.parActivite, r.nonRevisees, r.revise], [1950.55, [{ code: 'P2', montant: 1650.55 }, { code: 'P3', montant: 300 }], 1, true]);
+    assert.deepEqual(i.echeances.map(e => [e.numero, e.fin]), [['CTN-3', '2026-12-20'], ['CTN-1', '2027-03-31']]);
+    assert.deepEqual(i.parAgence, [{ id: 'm', nom: 'Marseille', actifs: 2 }, { id: 'l', nom: 'Lyon', actifs: 1 }]);
 });

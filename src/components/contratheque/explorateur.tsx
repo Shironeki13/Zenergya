@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Building2, ChevronDown, ChevronRight, ExternalLink, FileText, FolderOpen, Loader2, MapPin, Paperclip, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Building2, CalendarClock, ChevronDown, ChevronRight, Euro, ExternalLink, FileCheck2, FileText, FolderOpen, Loader2, MapPin, Paperclip, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,11 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useConfirm } from '@/components/confirm-provider';
+import { PastilleActivite } from '@/components/ui/pastilles';
+import { eur0 } from '@/components/fiches/fiche';
 import { PieceJustificative, deposerPiece, pieceValide } from '@/components/contracts/events/piece-justificative';
 import { useData } from '@/context/data-context';
 import { useToast } from '@/hooks/use-toast';
-import { ajouterAnnexeAction, documentsContratAction, retirerAnnexeAction } from '@/lib/contrats/contratheque-actions';
-import { CATEGORIES, LIBELLE_ETAT, arborescence, jour, etatContrat, type Categorie, type DocContratheque, type EtatContrat } from '@/lib/contrats/contratheque';
+import { ajouterAnnexeAction, documentsContratAction, montantReviseAction, retirerAnnexeAction } from '@/lib/contrats/contratheque-actions';
+import { CATEGORIES, LIBELLE_ETAT, arborescence, indicateursContratheque, jour, type MontantPrestations, etatContrat, type Categorie, type DocContratheque, type EtatContrat } from '@/lib/contrats/contratheque';
 import type { DocumentsContrat } from '@/services/contratheque-admin';
 import { cn } from '@/lib/utils';
 
@@ -55,7 +57,7 @@ export function PastilleEtat({ etat, className }: { etat: EtatContrat; className
 }
 
 export function ExplorateurContratheque() {
-    const { companies, agencies, sectors, clients, contracts, isAdmin } = useData();
+    const { companies, agencies, sectors, clients, contracts, services, activities, isAdmin } = useData();
     const aujourdhui = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
     const [filtre, setFiltre] = useState('');
     // Branches ouvertes ou fermées à la main ; les autres suivent la règle automatique (deplie).
@@ -90,89 +92,182 @@ export function ExplorateurContratheque() {
         .sort((a, b) => ['actif', 'validation', 'termine', 'resilie'].indexOf(a.etat) - ['actif', 'validation', 'termine', 'resilie'].indexOf(b.etat) || (a.k.contractNumber ?? '').localeCompare(b.k.contractNumber ?? '')), [contracts, clientId, aujourdhui]);
     const contrat = contracts.find(k => k.id === contratId) ?? null;
 
+    const indicateurs = useMemo(() => indicateursContratheque(contracts, services, activities, clients, agencies, aujourdhui), [contracts, services, activities, clients, agencies, aujourdhui]);
+    const [voirEcheances, setVoirEcheances] = useState(false);
+    // Montant au prix révisé du jour (calculé au serveur, comme la facturation) ; en attendant, le prix de base.
+    const [revise, setRevise] = useState<MontantPrestations | null>(null);
+    useEffect(() => { let actif = true; montantReviseAction().then(r => { if (actif && r.success) setRevise(r.data); }); return () => { actif = false; }; }, [contracts, services]);
+    const montant = revise ?? indicateurs.montant;
+    const choisirContrat = (k: { id: string; clientId: string }) => {
+        setClientId(k.clientId); setContratId(k.id);
+        setTimeout(() => document.getElementById('cq-synthese')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    };
+    const actifsDe = (l: { etats: Record<EtatContrat, number> }[]) => l.reduce((t, c) => t + c.etats.actif, 0);
+
     return (
-        <div className="grid gap-4 lg:grid-cols-[18rem_18rem_minmax(0,1fr)]">
-            {/* Arborescence */}
-            <Card className="lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
-                <CardHeader className="space-y-2 pb-2">
-                    <CardTitle className="flex items-center gap-2 text-sm"><Building2 className="h-4 w-4" />Sociétés, agences, secteurs</CardTitle>
-                    <div className="relative">
-                        <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                        <Input value={filtre} onChange={e => setFiltre(e.target.value)} placeholder="Client, secteur, agence…" className="h-9 pl-8" aria-label="Rechercher" />
+        <div className="space-y-4">
+            {/* Indicateurs */}
+            <div className={cn('grid gap-3 sm:grid-cols-2', indicateurs.parAgence.length > 1 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+                <Indicateur titre="Contrats actifs" icone={<FileCheck2 className="h-4 w-4" />} ton="text-emerald-700 bg-emerald-50">
+                    <div className="text-3xl font-semibold tabular-nums">{indicateurs.actifs}</div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                        {indicateurs.enValidation > 0 && <span>{indicateurs.enValidation} en validation</span>}
+                        {indicateurs.termines > 0 && <span>{indicateurs.termines} terminé{indicateurs.termines > 1 ? 's' : ''}</span>}
+                        {indicateurs.resilies > 0 && <span>{indicateurs.resilies} résilié{indicateurs.resilies > 1 ? 's' : ''}</span>}
                     </div>
-                    <p className="text-xs text-muted-foreground">{nbClients} client{nbClients > 1 ? 's' : ''}</p>
-                </CardHeader>
-                <CardContent className="space-y-0.5 text-sm">
-                    {arbre.length === 0 && <p className="py-6 text-center text-muted-foreground">Aucun client.</p>}
-                    {arbre.map(s => (
-                        <div key={s.id}>
-                            <Branche libelle={s.nom} ouvert={deplie(`s:${s.id}`, arbre.length)} onClick={() => basculer(`s:${s.id}`, arbre.length)} niveau={0} icone={<Building2 className="h-3.5 w-3.5" />} />
-                            {deplie(`s:${s.id}`, arbre.length) && s.agences.map(a => (
-                                <div key={a.id}>
-                                    <Branche libelle={a.nom} ouvert={deplie(`a:${s.id}:${a.id}`, s.agences.length)} onClick={() => basculer(`a:${s.id}:${a.id}`, s.agences.length)} niveau={1} icone={<MapPin className="h-3.5 w-3.5" />} />
-                                    {deplie(`a:${s.id}:${a.id}`, s.agences.length) && a.secteurs.map(se => (
-                                        <div key={se.id}>
-                                            <Branche libelle={se.nom} ouvert={deplie(`e:${s.id}:${a.id}:${se.id}`, a.secteurs.length)} onClick={() => basculer(`e:${s.id}:${a.id}:${se.id}`, a.secteurs.length)} niveau={2} icone={<FolderOpen className="h-3.5 w-3.5" />} compte={se.clients.length} />
-                                            {deplie(`e:${s.id}:${a.id}:${se.id}`, a.secteurs.length) && se.clients.map(cl => (
-                                                <button key={cl.id} type="button" onClick={() => { setClientId(cl.id); setContratId(null); }}
-                                                    className={cn('flex w-full items-center gap-2 rounded-md py-1 pl-12 pr-2 text-left hover:bg-muted', clientId === cl.id && 'bg-primary/10 font-medium')}>
-                                                    <span className="min-w-0 flex-1 truncate">{cl.nom}</span>
-                                                    <span className="flex shrink-0 gap-0.5">{(Object.keys(cl.etats) as EtatContrat[]).filter(e => cl.etats[e]).map(e => <span key={e} title={`${cl.etats[e]} ${LIBELLE_ETAT[e].toLowerCase()}`} className={cn('h-2 w-2 rounded-full', TON_ETAT[e].point)} />)}</span>
-                                                </button>
-                                            ))}
-                                        </div>
-                                    ))}
+                </Indicateur>
+                <Indicateur titre="Montant global HT / an" icone={<Euro className="h-4 w-4" />} ton="text-blue-700 bg-blue-50">
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-semibold tabular-nums">{eur0(montant.total)}</span>
+                        <span className="text-xs text-muted-foreground">{revise ? 'prix révisés du jour' : 'prix de base (calcul de la révision…)'}</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {montant.parActivite.map(x => <span key={x.code} className="inline-flex items-center gap-1 text-xs"><PastilleActivite code={x.code} /><span className="tabular-nums text-muted-foreground">{eur0(x.montant)}</span></span>)}
+                    </div>
+                    {montant.variables > 0 && <p className="mt-1 text-xs text-muted-foreground">+ {montant.variables} prestation{montant.variables > 1 ? 's' : ''} P1 au compteur, au DJU ou en acomptes (sans montant fixe)</p>}
+                    {montant.nonRevisees > 0 && <p className="mt-1 text-xs text-amber-700">{montant.nonRevisees} prestation{montant.nonRevisees > 1 ? 's' : ''} au prix de base : révision du jour incalculable (indice manquant…)</p>}
+                </Indicateur>
+                <Indicateur titre="Échéances sous 6 mois" icone={<CalendarClock className="h-4 w-4" />} ton="text-amber-700 bg-amber-50" onClick={indicateurs.echeances.length ? () => setVoirEcheances(v => !v) : undefined} actif={voirEcheances}>
+                    <div className="text-3xl font-semibold tabular-nums">{indicateurs.echeances.length}</div>
+                    <p className="mt-1 text-xs text-muted-foreground">{indicateurs.echeances.length ? `Prochaine : ${indicateurs.echeances[0].client || indicateurs.echeances[0].numero} le ${fr(indicateurs.echeances[0].fin)}` : 'Aucun contrat n\'arrive à terme d\'ici 6 mois.'}</p>
+                </Indicateur>
+                {indicateurs.parAgence.length > 1 && (
+                    <Indicateur titre="Contrats actifs par agence" icone={<MapPin className="h-4 w-4" />} ton="text-violet-700 bg-violet-50">
+                        <div className="space-y-1">
+                            {indicateurs.parAgence.slice(0, 5).map(a => (
+                                <div key={a.id} className="flex items-center gap-2 text-xs">
+                                    <span className="w-24 truncate">{a.nom}</span>
+                                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-violet-500" style={{ width: `${(a.actifs / indicateurs.parAgence[0].actifs) * 100}%` }} /></span>
+                                    <span className="w-6 text-right tabular-nums">{a.actifs}</span>
                                 </div>
                             ))}
+                            {indicateurs.parAgence.length > 5 && <p className="text-xs text-muted-foreground">+ {indicateurs.parAgence.length - 5} autres agences</p>}
                         </div>
-                    ))}
-                </CardContent>
-            </Card>
+                    </Indicateur>
+                )}
+            </div>
+            {voirEcheances && indicateurs.echeances.length > 0 && (
+                <Card>
+                    <CardContent className="divide-y p-0">
+                        {indicateurs.echeances.map(e => (
+                            <button key={e.id} type="button" onClick={() => choisirContrat(e)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-sm hover:bg-muted/50">
+                                <span className="w-24 shrink-0 font-medium tabular-nums text-amber-700">{fr(e.fin)}</span>
+                                <span className="font-mono text-xs text-muted-foreground">{e.numero}</span>
+                                <span className="min-w-0 flex-1 truncate">{e.client}{e.libelle ? ` — ${e.libelle}` : ''}</span>
+                            </button>
+                        ))}
+                    </CardContent>
+                </Card>
+            )}
 
-            {/* Contrats du client */}
-            <Card className="lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
-                <CardHeader className="pb-2">
-                    <CardTitle className="flex items-center gap-2 text-sm"><Users className="h-4 w-4" />{client ? client.name : 'Contrats'}</CardTitle>
-                    {client && <p className="text-xs text-muted-foreground">{contratsDuClient.length} contrat{contratsDuClient.length > 1 ? 's' : ''}</p>}
-                </CardHeader>
-                <CardContent className="space-y-2">
-                    {!client && <p className="py-6 text-center text-sm text-muted-foreground">Choisissez un client dans l&apos;arborescence.</p>}
-                    {client && contratsDuClient.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Aucun contrat.</p>}
-                    {contratsDuClient.map(({ k, etat }) => (
-                        <button key={k.id} type="button" onClick={() => setContratId(k.id)}
-                            className={cn('w-full rounded-lg border p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted/40', contratId === k.id && 'border-primary bg-primary/5')}>
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="font-mono text-xs text-muted-foreground">{k.contractNumber ?? '—'}</span>
-                                <PastilleEtat etat={etat} />
+            {/* Arborescence, puis les contrats du client choisi */}
+            <div className={cn('grid gap-4', client && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')}>
+                <Card className={cn(client && 'lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto')}>
+                    <CardHeader className="space-y-3 pb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <CardTitle className="flex items-center gap-2 text-base"><Building2 className="h-5 w-5" />Sociétés, agences, secteurs, clients</CardTitle>
+                            <span className="text-sm text-muted-foreground">{nbClients} client{nbClients > 1 ? 's' : ''}</span>
+                        </div>
+                        <div className="relative">
+                            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                            <Input value={filtre} onChange={e => setFiltre(e.target.value)} placeholder="Rechercher un client, un secteur, une agence…" className="h-10 pl-9 text-base" aria-label="Rechercher" />
+                        </div>
+                    </CardHeader>
+                    <CardContent className="space-y-0.5">
+                        {arbre.length === 0 && <p className="py-8 text-center text-muted-foreground">Aucun client.</p>}
+                        {arbre.map(s => (
+                            <div key={s.id}>
+                                <Branche libelle={s.nom} ouvert={deplie(`s:${s.id}`, arbre.length)} onClick={() => basculer(`s:${s.id}`, arbre.length)} niveau={0} icone={<Building2 className="h-4 w-4" />}
+                                    compte={actifsDe(s.agences.flatMap(a => a.secteurs.flatMap(x => x.clients)))} />
+                                {deplie(`s:${s.id}`, arbre.length) && s.agences.map(a => (
+                                    <div key={a.id}>
+                                        <Branche libelle={a.nom} ouvert={deplie(`a:${s.id}:${a.id}`, s.agences.length)} onClick={() => basculer(`a:${s.id}:${a.id}`, s.agences.length)} niveau={1} icone={<MapPin className="h-4 w-4" />}
+                                            compte={actifsDe(a.secteurs.flatMap(x => x.clients))} />
+                                        {deplie(`a:${s.id}:${a.id}`, s.agences.length) && a.secteurs.map(se => (
+                                            <div key={se.id}>
+                                                <Branche libelle={se.nom} ouvert={deplie(`e:${s.id}:${a.id}:${se.id}`, a.secteurs.length)} onClick={() => basculer(`e:${s.id}:${a.id}:${se.id}`, a.secteurs.length)} niveau={2} icone={<FolderOpen className="h-4 w-4" />}
+                                                    compte={actifsDe(se.clients)} sous={`${se.clients.length} client${se.clients.length > 1 ? 's' : ''}`} />
+                                                {deplie(`e:${s.id}:${a.id}:${se.id}`, a.secteurs.length) && se.clients.map(cl => (
+                                                    <button key={cl.id} type="button" onClick={() => { setClientId(cl.id); setContratId(null); }}
+                                                        className={cn('flex w-full items-center gap-3 rounded-md py-2 pl-[4.5rem] pr-3 text-left hover:bg-muted', clientId === cl.id && 'bg-primary/10 font-medium text-primary')}>
+                                                        <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                                        <span className="min-w-0 flex-1 truncate">{cl.nom}</span>
+                                                        <span className="flex shrink-0 items-center gap-1">
+                                                            {(Object.keys(cl.etats) as EtatContrat[]).filter(e => cl.etats[e]).map(e => (
+                                                                <span key={e} title={`${cl.etats[e]} ${LIBELLE_ETAT[e].toLowerCase()}`} className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium', TON_ETAT[e].pastille, 'border')}>{cl.etats[e]}</span>
+                                                            ))}
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                ))}
                             </div>
-                            <div className="mt-1 line-clamp-2 text-sm font-medium">{k.label || k.name || 'Sans libellé'}</div>
-                            <div className="mt-1 text-xs text-muted-foreground">{fr(jourDe(k.startDate))} → {fr(jourDe(k.endDate)) || '…'}</div>
-                        </button>
-                    ))}
-                </CardContent>
-            </Card>
+                        ))}
+                    </CardContent>
+                </Card>
 
-            {/* Synthèse du contrat */}
-            {contrat ? <SyntheseContrat key={contrat.id} contrat={contrat} etat={etatContrat(contrat, aujourdhui)} isAdmin={isAdmin} />
-                : <Card><CardContent className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-muted-foreground"><FileText className="h-8 w-8" />Choisissez un contrat pour voir ses documents.</CardContent></Card>}
+                {client && (
+                    <Card className="lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto">
+                        <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-3">
+                            <div>
+                                <CardTitle className="flex items-center gap-2 text-base"><Users className="h-5 w-5" />{client.name}</CardTitle>
+                                <p className="text-sm text-muted-foreground">{contratsDuClient.length} contrat{contratsDuClient.length > 1 ? 's' : ''}</p>
+                            </div>
+                            <Button variant="ghost" size="sm" onClick={() => { setClientId(null); setContratId(null); }} aria-label="Fermer"><X className="h-4 w-4" /></Button>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            {contratsDuClient.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Aucun contrat.</p>}
+                            {contratsDuClient.map(({ k, etat }) => (
+                                <button key={k.id} type="button" onClick={() => choisirContrat(k)}
+                                    className={cn('w-full rounded-lg border p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted/40', contratId === k.id && 'border-primary bg-primary/5')}>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono text-xs text-muted-foreground">{k.contractNumber ?? '—'}</span>
+                                        <PastilleEtat etat={etat} />
+                                    </div>
+                                    <div className="mt-1 line-clamp-2 font-medium">{k.label || k.name || 'Sans libellé'}</div>
+                                    <div className="mt-1 text-xs text-muted-foreground">{fr(jourDe(k.startDate))} → {fr(jourDe(k.endDate)) || '…'}</div>
+                                </button>
+                            ))}
+                        </CardContent>
+                    </Card>
+                )}
+            </div>
+
+            {/* Documents du contrat choisi */}
+            {contrat && <div id="cq-synthese" className="scroll-mt-4"><SyntheseContrat key={contrat.id} contrat={contrat} etat={etatContrat(contrat, aujourdhui)} isAdmin={isAdmin} onFermer={() => setContratId(null)} /></div>}
         </div>
     );
 }
 
-function Branche({ libelle, ouvert, onClick, niveau, icone, compte }: { libelle: string; ouvert: boolean; onClick: () => void; niveau: number; icone: React.ReactNode; compte?: number }) {
+function Indicateur({ titre, icone, ton, children, onClick, actif }: { titre: string; icone: React.ReactNode; ton: string; children: React.ReactNode; onClick?: () => void; actif?: boolean }) {
+    const corps = (
+        <>
+            <div className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground"><span className={cn('rounded-md p-1.5', ton)}>{icone}</span>{titre}</div>
+            {children}
+        </>
+    );
+    return onClick
+        ? <button type="button" onClick={onClick} aria-expanded={actif} className={cn('rounded-xl border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/50', actif && 'border-primary')}>{corps}</button>
+        : <div className="rounded-xl border bg-card p-4 shadow-sm">{corps}</div>;
+}
+
+function Branche({ libelle, ouvert, onClick, niveau, icone, compte, sous }: { libelle: string; ouvert: boolean; onClick: () => void; niveau: number; icone: React.ReactNode; compte?: number; sous?: string }) {
     return (
-        <button type="button" onClick={onClick} aria-expanded={ouvert} className="flex w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left hover:bg-muted" style={{ paddingLeft: `${niveau * 16 + 4}px` }}>
-            {ouvert ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
+        <button type="button" onClick={onClick} aria-expanded={ouvert} className="flex w-full items-center gap-2 rounded-md py-2 pr-3 text-left hover:bg-muted" style={{ paddingLeft: `${niveau * 24 + 8}px` }}>
+            {ouvert ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
             <span className="text-muted-foreground">{icone}</span>
-            <span className={cn('min-w-0 flex-1 truncate', niveau === 0 && 'font-semibold')}>{libelle}</span>
-            {compte !== undefined && <span className="text-xs text-muted-foreground">{compte}</span>}
+            <span className={cn('min-w-0 flex-1 truncate', niveau === 0 ? 'font-semibold' : niveau === 1 && 'font-medium')}>{libelle}</span>
+            {sous && <span className="hidden text-xs text-muted-foreground sm:inline">{sous}</span>}
+            {compte !== undefined && compte > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium tabular-nums text-emerald-700" title="Contrats actifs">{compte} actif{compte > 1 ? 's' : ''}</span>}
         </button>
     );
 }
 
 type ContratAffiche = { id: string; contractNumber?: string; label?: string; name?: string; clientName: string; startDate: unknown; endDate: unknown; noticePeriod?: string; tacitRenewal?: boolean };
 
-function SyntheseContrat({ contrat, etat, isAdmin }: { contrat: ContratAffiche; etat: EtatContrat; isAdmin: boolean }) {
+function SyntheseContrat({ contrat, etat, isAdmin, onFermer }: { contrat: ContratAffiche; etat: EtatContrat; isAdmin: boolean; onFermer: () => void }) {
     const { toast } = useToast();
     const confirmer = useConfirm();
     const [docs, setDocs] = useState<DocumentsContrat | null>(null);
@@ -219,7 +314,10 @@ function SyntheseContrat({ contrat, etat, isAdmin }: { contrat: ContratAffiche; 
                         <h2 className="text-lg font-semibold leading-tight">{contrat.label || contrat.name || 'Sans libellé'}</h2>
                         <p className="text-sm text-muted-foreground">{contrat.clientName} · du {fr(jourDe(contrat.startDate))} au {fr(jourDe(contrat.endDate)) || '…'}{contrat.noticePeriod ? ` · préavis ${contrat.noticePeriod}` : ''}{contrat.tacitRenewal ? ' · tacite reconduction' : ''}</p>
                     </div>
-                    <Button asChild variant="outline" size="sm"><Link href={`/contracts/${contrat.id}`}><ExternalLink className="mr-2 h-4 w-4" />Fiche du contrat</Link></Button>
+                    <div className="flex gap-2">
+                        <Button asChild variant="outline" size="sm"><Link href={`/contracts/${contrat.id}`}><ExternalLink className="mr-2 h-4 w-4" />Fiche du contrat</Link></Button>
+                        <Button variant="ghost" size="sm" onClick={onFermer} aria-label="Fermer les documents"><X className="h-4 w-4" /></Button>
+                    </div>
                 </CardContent>
             </Card>
 

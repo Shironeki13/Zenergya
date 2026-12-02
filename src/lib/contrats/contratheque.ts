@@ -117,3 +117,78 @@ export function classerDocuments(
     for (const c of CATEGORIES) if (c.id !== 'base') out[c.id].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
     return out;
 }
+
+// --- Indicateurs de la contrathèque ---
+
+export type Indicateurs = {
+    actifs: number; enValidation: number; termines: number; resilies: number;
+    /** Montant annuel HT des prestations en vigueur des contrats actifs (révisé si un coefficient est fourni), total et par activité. */
+    montant: MontantPrestations;
+    /** Contrats actifs qui arrivent à échéance dans les 6 mois (les plus proches d'abord). */
+    echeances: { id: string; clientId: string; numero: string; libelle: string; client: string; fin: string }[];
+    /** Contrats actifs par agence du client (plus nombreux d'abord). */
+    parAgence: { id: string; nom: string; actifs: number }[];
+};
+
+export type MontantPrestations = {
+    total: number; parActivite: { code: string; montant: number }[];
+    /** P1 au compteur, au DJU ou en acomptes : sans montant fixe. */
+    variables: number;
+    /** Prestations révisables dont la révision du jour n'a pas pu être calculée (indice manquant…) : comptées au prix de base. */
+    nonRevisees: number;
+    revise: boolean;
+};
+
+type ServiceMin = { contractId: string; activityId?: string; price?: number | string | null; isActive?: boolean; startDate?: unknown; endDate?: unknown; p1Mode?: string };
+const ajouterMois = (jourIso: string, n: number) => { const d = new Date(`${jourIso}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+
+/**
+ * Indicateurs : contrats par état, montant annuel HT des prestations en vigueur aujourd'hui (contrats actifs, par
+ * activité ; P1 au compteur, au DJU ou en acomptes sans montant fixe : comptées à part), échéances sous 6 mois, contrats
+ * actifs par agence.
+ */
+export function montantPrestations<S extends ServiceMin, C extends ContratMin>(
+    contrats: C[], services: S[], activities: { id: string; code: string }[], aujourdhui: string,
+    /** Coefficient de révision du jour d'une prestation : 1 sans révision, null si impossible à calculer. Absent : prix de base. */
+    coefficient?: (s: S, c: C) => number | null,
+): MontantPrestations {
+    const contrat = new Map(contrats.map(c => [c.id, c]));
+    const parAct = new Map<string, number>();
+    let variables = 0, nonRevisees = 0;
+    for (const s of services) {
+        const c = contrat.get(s.contractId);
+        if (!c || etatContrat(c, aujourdhui) !== 'actif' || s.isActive === false) continue;
+        const debut = jour(s.startDate), fin = jour(s.endDate);
+        if ((debut && debut > aujourdhui) || (fin && fin < aujourdhui)) continue;
+        if (s.p1Mode && s.p1Mode !== 'forfait') { variables++; continue; }
+        const k = coefficient ? coefficient(s, c) : 1;
+        if (k === null) nonRevisees++;
+        const code = activities.find(a => a.id === s.activityId)?.code ?? '—';
+        parAct.set(code, Math.round(((parAct.get(code) ?? 0) + (Number(s.price) || 0) * (k ?? 1)) * 100) / 100);
+    }
+    const parActivite = [...parAct].map(([code, montant]) => ({ code, montant })).sort((a, b) => b.montant - a.montant);
+    return { total: Math.round(parActivite.reduce((t, x) => t + x.montant, 0) * 100) / 100, parActivite, variables, nonRevisees, revise: !!coefficient };
+}
+
+export function indicateursContratheque(
+    contrats: (ContratMin & { contractNumber?: string; label?: string; name?: string; clientName?: string })[],
+    services: ServiceMin[], activities: { id: string; code: string }[],
+    clients: { id: string; agencyId?: string }[], agencies: { id: string; name: string }[], aujourdhui: string,
+): Indicateurs {
+    const etat = new Map(contrats.map(c => [c.id, etatContrat(c, aujourdhui)]));
+    const compte = (e: EtatContrat) => [...etat.values()].filter(x => x === e).length;
+    const limite = ajouterMois(aujourdhui, 6);
+    const echeances = contrats.filter(c => etat.get(c.id) === 'actif').map(c => ({ c, fin: jour(c.endDate) }))
+        .filter((x): x is { c: typeof x.c; fin: string } => !!x.fin && x.fin >= aujourdhui && x.fin <= limite)
+        .sort((a, b) => a.fin.localeCompare(b.fin))
+        .map(({ c, fin }) => ({ id: c.id, clientId: c.clientId, numero: c.contractNumber ?? '', libelle: c.label || c.name || '', client: c.clientName ?? '', fin }));
+    const agenceDe = new Map(clients.map(c => [c.id, c.agencyId]));
+    const agences = new Map<string, number>();
+    for (const c of contrats) if (etat.get(c.id) === 'actif') { const a = agenceDe.get(c.clientId) ?? ''; agences.set(a, (agences.get(a) ?? 0) + 1); }
+    return {
+        actifs: compte('actif'), enValidation: compte('validation'), termines: compte('termine'), resilies: compte('resilie'),
+        montant: montantPrestations(contrats, services, activities, aujourdhui),
+        echeances,
+        parAgence: [...agences].map(([id, actifs]) => ({ id, nom: agencies.find(a => a.id === id)?.name ?? 'Sans agence', actifs })).sort((a, b) => b.actifs - a.actifs || a.nom.localeCompare(b.nom, 'fr')),
+    };
+}
