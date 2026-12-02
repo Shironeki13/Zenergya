@@ -1,5 +1,6 @@
 
 'use client';
+import { Tracabilite } from '@/components/audit/tracabilite';
 import { normaliserModules, resumeModules } from '@/lib/modules';
 import { ChoixModules } from '@/components/users/choix-modules';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -144,6 +145,7 @@ const RolesSection = () => {
                 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                     <DialogContent className="max-h-[90vh] overflow-y-auto">
                         <DialogHeader><DialogTitle>{editingRole ? "Modifier le rôle" : "Nouveau Rôle"}</DialogTitle></DialogHeader>
+                        {editingRole && <Tracabilite objet={editingRole} collection="roles" id={editingRole.id} />}
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="space-y-2"><Label htmlFor="roleName">Nom du Rôle</Label><Input id="roleName" value={name} onChange={e => setName(e.target.value)} required /></div>
                             <div className="flex items-center justify-between gap-4 rounded-md border p-3">
@@ -396,6 +398,7 @@ const UsersSection = () => {
                 <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                     <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                         <DialogHeader><DialogTitle>{editingUser ? "Modifier l'utilisateur" : "Nouvel utilisateur"}</DialogTitle></DialogHeader>
+                        {editingUser && <Tracabilite objet={editingUser} collection="users" id={editingUser.id} />}
                         <form onSubmit={handleSubmit} className="space-y-6">
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">

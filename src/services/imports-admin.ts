@@ -1,4 +1,5 @@
 import 'server-only';
+import { avecActeur } from '@/lib/audit/trace';
 import { controlerVentilation, lireVentilation } from '@/lib/billing/ventilation-tva';
 import { majDerniersReleves } from '@/services/readings-admin';
 import { controleChangement } from '@/lib/releves';
@@ -1374,6 +1375,11 @@ export type ImportReport = {
 
 /** Applique un import : lignes valides écrites, lignes en erreur ignorées et rapportées. */
 export async function applyImport(entity: ImportEntityKey, table: unknown[][], meta: { fileName?: string; by?: string; source?: 'file' | 'api' }): Promise<ImportReport> {
+    // Traçabilité : les objets importés sont signés par l'auteur de l'import (« import » à défaut).
+    return avecActeur(meta.by ? `${meta.by}${meta.source === 'api' ? ' (API)' : ' (import)'}` : 'import', () => appliquerImport(entity, table, meta));
+}
+
+async function appliquerImport(entity: ImportEntityKey, table: unknown[][], meta: { fileName?: string; by?: string; source?: 'file' | 'api' }): Promise<ImportReport> {
     const plan = await planImport(entity, table);
     if (plan.fileErrors.length) throw new Error(plan.fileErrors.join(' '));
     if (entity === 'p1') return applyP1(plan, meta);

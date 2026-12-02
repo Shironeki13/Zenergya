@@ -4,6 +4,7 @@ import { adminDb } from '@/lib/firebase-admin';
 import { PerimetreError, clientDe, gardePerimetre, type GardePerimetre, type ObjetPerimetre } from '@/lib/auth/perimetre-server';
 import type { SessionUser } from '@/lib/auth/server';
 import { convertir } from '@/services/donnees-admin';
+import { COLLECTIONS_JOURNALISEES } from '@/lib/audit/journal';
 import { aAnnexeP1 } from '@/lib/billing/p1-annexe';
 
 /**
@@ -35,7 +36,7 @@ async function acces(garde: GardePerimetre, type: ObjetPerimetre, id: string): P
 }
 
 type Args = Record<string, string>;
-type Lecture = (a: Args, garde: GardePerimetre) => Promise<unknown>;
+type Lecture = (a: Args, garde: GardePerimetre, user?: SessionUser) => Promise<unknown>;
 /** Fiche : lue, puis contrôlée sur son propre client. */
 const fiche = (coll: string, client: (d: Doc) => Promise<string | null> | string | null): Lecture => async (a, garde) => {
     const d = await un(coll, a.id);
@@ -183,7 +184,26 @@ const notificationsDuContrat: Lecture = async (a, garde) => {
     })).sort((x, y) => x.creeLe.localeCompare(y.creeLe));
 };
 
+
+/**
+ * Historique d'un objet (journal des modifications), du plus récent au plus ancien. Objets à périmètre : contrôlés
+ * comme leur fiche ; utilisateurs et rôles : administrateurs ; référentiels : tous les utilisateurs.
+ */
+const OBJET_JOURNAL: Record<string, ObjetPerimetre> = { clients: 'client', contracts: 'contrat', sites: 'site', meters: 'compteur', services: 'prestation' };
+const historique: Lecture = async (a, garde, user) => {
+    const coll = a.collection;
+    if (!COLLECTIONS_JOURNALISEES.has(coll) || !a.id) return [];
+    if ((coll === 'users' || coll === 'roles') && !user?.isAdmin) return [];
+    const type = OBJET_JOURNAL[coll];
+    // Hors périmètre : refus (comme la fiche). Objet supprimé : historique réservé à qui voit tout le périmètre.
+    if (type && (await acces(garde, type, a.id)) === 'absent' && !garde.tout) return [];
+    const snap = await adminDb.collection('journal').where('collection', '==', coll).where('docId', '==', a.id).get();
+    return snap.docs.map(d => { const { expireAt: _e, ...x } = d.data(); return { id: d.id, ...x }; })
+        .sort((x, y) => s((y as Doc).le).localeCompare(s((x as Doc).le))).slice(0, 300);
+};
+
 export const LECTURES = {
+    historique,
     client: fiche('clients', d => d.id),
     contrat: fiche('contracts', d => s(d.clientId) || null),
     facture: fiche('invoices', d => s(d.clientId) || null),
@@ -228,5 +248,5 @@ export type NomLecture = keyof typeof LECTURES;
 export async function lire(nom: string, args: Args, user: SessionUser): Promise<unknown> {
     if (!Object.prototype.hasOwnProperty.call(LECTURES, nom)) throw new Error('Lecture inconnue.');
     const a = Object.fromEntries(Object.entries(args ?? {}).map(([k, v]) => [k, String(v ?? '')]));
-    return LECTURES[nom as NomLecture](a, gardePerimetre(user));
+    return (LECTURES[nom as NomLecture] as Lecture)(a, gardePerimetre(user), user);
 }

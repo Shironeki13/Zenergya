@@ -1,5 +1,6 @@
 'use client';
 
+import { Tracabilite } from '@/components/audit/tracabilite';
 import { AccesRefuse, useHorsPerimetre } from '@/components/perimetre/acces';
 import { VieContrat } from '@/components/contracts/vie-contrat';
 import { PastilleMarche, PointDocument } from '@/components/ui/pastilles';
@@ -488,6 +489,7 @@ export default function ContractDetailPage() {
             <span aria-hidden>·</span>
             <span>{contract.invoicingType === 'global' ? 'Facturation globale' : contract.invoicingType === 'par-site' ? 'Une facture par site' : 'Facturation par site'}</span>
           </p>
+          <Tracabilite objet={contract} collection="contracts" id={contract.id} className="mt-1" />
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <Button variant="outline" asChild><Link href={`/contracts/${id}/edit`}>Modifier</Link></Button>

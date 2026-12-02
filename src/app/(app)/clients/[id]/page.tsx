@@ -1,5 +1,6 @@
 'use client';
 
+import { Tracabilite } from '@/components/audit/tracabilite';
 import type { Invoice } from '@/lib/types';
 import { lireServeur } from '@/services/lecture';
 import { AccesRefuse, useHorsPerimetre } from '@/components/perimetre/acces';
@@ -128,6 +129,7 @@ export default function ClientDetailPage() {
             <span aria-hidden>·</span>
             <span>{[companyName, agencyName].filter(n => n !== '—').join(' › ') || 'Rattachement non renseigné'}</span>
           </p>
+          <Tracabilite objet={client} collection="clients" id={client.id} className="mt-1" />
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <Button variant="outline" asChild><Link href={`/clients/${id}/edit`}><Pencil className="mr-2 h-4 w-4" />Modifier</Link></Button>

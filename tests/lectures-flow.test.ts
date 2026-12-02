@@ -64,7 +64,7 @@ test('éléments d\'un objet : ceux du parent demandé, triés ; parent hors pé
     assert.deepEqual((await lire('versionsDuDevis', { id: 'lc-dl' }, lyon) as { id: string }[]).map(x => x.id), ['lc-vl1', 'lc-vl2']);
     assert.deepEqual((await lire('facturesDuDevis', { id: 'lc-dl' }, lyon) as { id: string }[]).map(x => x.id), ['lc-fl2', 'lc-fl']);
     // Toutes les lectures nommées sont couvertes par ce test.
-    assert.deepEqual(Object.keys(LECTURES).sort(), [...Object.keys(PARENTS), ...Object.keys(attendu), 'devisTous', 'affaires', 'documentsASuivre', 'notificationsDuContrat', 'facturesDePeriode', 'avoirsDePeriode', 'facturesImpayees', 'numeroDeFacture', 'rechercheFactures', 'syntheseFactures'].sort());
+    assert.deepEqual(Object.keys(LECTURES).sort(), [...Object.keys(PARENTS), ...Object.keys(attendu), 'devisTous', 'affaires', 'documentsASuivre', 'notificationsDuContrat', 'facturesDePeriode', 'avoirsDePeriode', 'facturesImpayees', 'numeroDeFacture', 'rechercheFactures', 'syntheseFactures', 'historique'].sort());
 });
 
 test('listes entières (devis, affaires) : réduites au périmètre ; lecture inconnue refusée', async () => {

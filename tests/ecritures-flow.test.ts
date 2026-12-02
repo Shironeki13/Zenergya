@@ -46,8 +46,8 @@ test('périmètre : chaque écriture sur un objet de Paris est refusée à l\'ut
         ['createQuote', [{ clientId: 'ec-cp', date: '2026-01-10', validityDays: 30, lines: [], pricing: {} }, { code: 'ECR', name: 'S' }]], ['updateQuoteDraft', ['ec-dp', { title: 'X' }]], ['deleteQuoteDraft', ['ec-dp']],
     ];
     for (const [nom, args] of refus) await assert.rejects(ecrire(nom, args, lyon), PerimetreError, nom);
-    // Toutes les écritures nommées sont couvertes par ce test de refus.
-    assert.deepEqual([...new Set(refus.map(r => r[0]))].sort(), Object.keys(ECRITURES).sort());
+    // Toutes les écritures nommées sur des objets à périmètre sont couvertes par ce test de refus (paramétrage : test dédié).
+    assert.deepEqual([...new Set(refus.map(r => r[0]))].sort(), Object.keys(ECRITURES).filter(n => !/Param/.test(n)).sort());
     // Changer le rattachement d'un client vers une agence hors périmètre : refusé aussi.
     await assert.rejects(ecrire('updateClient', ['ec-cl', { agencyId: 'ec-ag-paris' }], lyon), PerimetreError);
     await assert.rejects(ecrire('updateMeter', ['ec-ml', { siteId: 'ec-sp' }], lyon), PerimetreError);
@@ -163,4 +163,27 @@ test('modules : une écriture hors des modules de l\'utilisateur est refusée au
     sousModule.profile.modules = ['clients.sites'];
     // Un sous-module du module suffit à passer le contrôle des modules (le périmètre et les garde-fous restent).
     await assert.rejects(ecrire('updateSite', ['site-inexistant', { name: 'x' }], sousModule), (e: Error) => !/Accès refusé/.test(e.message));
+});
+
+test('paramétrage par le serveur : module Paramétrage (indices : aussi Facturation › Indices), utilisateurs et rôles aux administrateurs ; cascades ; auteur tracé', async () => {
+    const param = u('par-p', ['*']); param.profile.modules = ['parametrage'];
+    const indices = u('par-i', ['*']); indices.profile.modules = ['facturation.indices'];
+    const tva = await ecrire('createParam', ['vatRates', { code: 'TVATST', label: 'TVA test', rate: 20 }], param) as { id: string };
+    assert.equal((await lu('vatRates', tva.id)).get('createdBy'), 'par-p@v.fr');
+    await ecrire('updateParam', ['vatRates', tva.id, { rate: 5.5 }], param);
+    assert.equal((await lu('vatRates', tva.id)).get('rate'), 5.5);
+    await assert.rejects(ecrire('createParam', ['vatRates', { code: 'X', label: 'x' }], lyon), /réservé au module « Paramétrage »/);
+    await assert.rejects(ecrire('createParam', ['invoices', { x: 1 }], admin), /Paramétrage inconnu/);
+    await assert.rejects(ecrire('updateParam', ['users', 'x', { name: 'x' }], param), /Réservé aux administrateurs/);
+    const ind = await ecrire('createParam', ['indices', { code: 'TST', label: 'Indice test' }], indices) as { id: string };
+    await ecrire('createParam', ['indexValues', { indexId: ind.id, period: '2026-01', value: 100 }], indices);
+    await ecrire('deleteParamCascade', ['indices', ind.id], indices);
+    assert.equal((await adminDb.collection('indexValues').where('indexId', '==', ind.id).get()).size, 0);
+    await set('companies', 'par-co', { name: 'Société test' });
+    await set('agencies', 'par-ag', { name: 'Agence', companyId: 'par-co' });
+    await set('sectors', 'par-se', { name: 'Secteur', agencyId: 'par-ag' });
+    await ecrire('deleteParamCascade', ['companies', 'par-co'], param);
+    assert.deepEqual([(await lu('companies', 'par-co')).exists, (await lu('agencies', 'par-ag')).exists, (await lu('sectors', 'par-se')).exists], [false, false, false]);
+    const j = (await adminDb.collection('journal').where('docId', '==', 'par-se').where('action', '==', 'suppression').get()).docs.map(d => d.data());
+    assert.deepEqual(j.map(e => e.par), ['par-p@v.fr']);
 });

@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import type { User } from '@/lib/types';
 import { SESSION_COOKIE } from './constants';
+import { noterActeurRequete } from '@/lib/audit/trace';
 
 /** Utilisateur authentifié ET autorisé à utiliser l'application. */
 export type SessionUser = {
@@ -168,6 +169,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
     try {
         const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+        // Auteur des écritures de la requête (traçabilité).
+        noterActeurRequete(decoded.email);
         // Les droits sont relus à chaque fois : un utilisateur retiré perd l'accès immédiatement.
         return await resolveAppUser(decoded.uid, decoded.email, decoded.name);
     } catch {

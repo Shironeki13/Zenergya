@@ -1,4 +1,5 @@
 import 'server-only';
+import { avecActeur } from '@/lib/audit/trace';
 import { MODULES_ARBRE, aAcces } from '@/lib/modules';
 import { notifierDocument } from '@/services/notifications-contrats';
 import type { NatureDocument } from '@/lib/notifications/modeles';
@@ -6,7 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { CHAMPS_VALIDATION, valeursDocument } from '@/lib/validations';
 import { adminBucket } from '@/lib/firebase-admin';
 import { PerimetreError, gardePerimetre, type GardePerimetre, type ObjetPerimetre } from '@/lib/auth/perimetre-server';
-import type { SessionUser } from '@/lib/auth/server';
+import { AuthError, type SessionUser } from '@/lib/auth/server';
 import {
     addDoc, collection, db, deleteDoc, doc, getDoc, getDocs, query, runTransaction, updateDoc, where, writeBatch, Timestamp, type DocumentData,
 } from '@/lib/firestore-compat-admin';
@@ -737,6 +738,39 @@ const [creerInteret, modifierInteret, supprimerInteret] = dePrestation('interest
 const [creerReglement, modifierReglement, supprimerReglement] = dePrestation('service_settlements', createSettlement, updateSettlement, deleteSettlement);
 const STATUTS_ENCAISSEMENT = ['due', 'overdue', 'paid'];
 
+// --- Paramétrage (référentiels, utilisateurs, rôles) : écrit par le serveur pour être contrôlé et tracé ---
+
+/** Référentiels modifiables avec le module Paramétrage (indices : aussi le sous-module Indices de la facturation). */
+const REFERENTIELS = new Set(['companies', 'agencies', 'sectors', 'activities', 'schedules', 'terms', 'typologies', 'vatRates',
+    'revisionFormulas', 'revisionRules', 'paymentTerms', 'pricingRules', 'markets', 'meterTypes', 'weatherStations',
+    'djus', 'djuMonthly', 'indices', 'indexValues', 'settlement_rules']);
+const ADMIN_SEUL = new Set(['users', 'roles']);
+
+function exigerParametrage(coll: unknown, c: Ctx): void {
+    const n = String(coll ?? '');
+    if (ADMIN_SEUL.has(n)) {
+        if (!c.user.isAdmin) throw new AuthError(403, 'Réservé aux administrateurs.');
+        return;
+    }
+    if (!REFERENTIELS.has(n)) throw new Error('Paramétrage inconnu.');
+    if (c.user.isAdmin || aAcces(c.user.profile.modules, 'parametrage')) return;
+    if ((n === 'indices' || n === 'indexValues') && aAcces(c.user.profile.modules, 'facturation', 'indices')) return;
+    throw new AuthError(403, 'Accès refusé : réservé au module « Paramétrage ».');
+}
+const parametrage = (pos = 0) => (a: any[], c: Ctx) => exigerParametrage(a[pos], c);
+
+/** Suppression en cascade : société → agences → secteurs ; agence → secteurs ; indice → valeurs. */
+async function supprimerAvecEnfants(coll: 'companies' | 'agencies' | 'indices', id: string): Promise<void> {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, coll, id));
+    const secteursDe = async (agencyId: string) => (await getDocs(query(collection(db, 'sectors'), where('agencyId', '==', agencyId)))).docs.forEach(d => batch.delete(d.ref));
+    if (coll === 'companies') {
+        for (const a of (await getDocs(query(collection(db, 'agencies'), where('companyId', '==', id)))).docs) { await secteursDe(a.id); batch.delete(a.ref); }
+    } else if (coll === 'agencies') await secteursDe(id);
+    else (await getDocs(query(collection(db, 'indexValues'), where('indexId', '==', id)))).docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+}
+
 export const ECRITURES = {
     createClient: { avant: ([data], c) => c.garde.exigerRattachement(data ?? {}, NOUVEAU_CLIENT), faire: ([data]) => createClient(data) },
     createProspect: { avant: ([data], c) => c.garde.exigerRattachement(data ?? {}, NOUVEAU_CLIENT), faire: ([data]) => createProspect(data) },
@@ -788,6 +822,13 @@ export const ECRITURES = {
     // L'auteur de la modification est l'utilisateur connecté, pas celui annoncé par l'écran.
     updateQuoteDraft: { avant: sur('devis'), faire: ([id, patch], c) => updateQuoteDraft(id, patch, c.user.email) },
     deleteQuoteDraft: { avant: sur('devis'), faire: ([id]) => deleteQuoteDraft(id) },
+    createParam: { avant: parametrage(), faire: ([coll, data]) => createSettingItem(String(coll), data ?? {}) },
+    updateParam: { avant: parametrage(), faire: ([coll, id, data]) => updateSettingItem(String(coll), String(id), data ?? {}) },
+    deleteParam: { avant: parametrage(), faire: ([coll, id]) => deleteSettingItem(String(coll), String(id)) },
+    deleteParamCascade: {
+        avant: (a, c) => { if (!['companies', 'agencies', 'indices'].includes(String(a[0]))) throw new Error('Paramétrage inconnu.'); exigerParametrage(a[0], c); },
+        faire: ([coll, id]) => supprimerAvecEnfants(coll, String(id)),
+    },
 } satisfies Record<string, Ecriture>;
 
 export type NomEcriture = keyof typeof ECRITURES;
@@ -814,6 +855,8 @@ const MODULE_ECRITURE: Record<NomEcriture, string[]> = {
     createMeter: ['compteurs', 'clients'], updateMeter: ['compteurs', 'clients'], deleteMeter: ['compteurs', 'clients'],
     updateInvoiceStatus: ['facturation'], deleteProformaInvoice: ['facturation'],
     createQuote: ['travaux'], updateQuoteDraft: ['travaux'], deleteQuoteDraft: ['travaux'],
+    // Paramétrage : droits contrôlés selon la collection (exigerParametrage).
+    createParam: [], updateParam: [], deleteParam: [], deleteParamCascade: [],
 };
 
 export async function ecrire(nom: string, args: unknown[], user: SessionUser): Promise<unknown> {
@@ -826,7 +869,7 @@ export async function ecrire(nom: string, args: unknown[], user: SessionUser): P
     const a = ranimer(Array.isArray(args) ? args : []) as unknown[];
     const c: Ctx = { garde: gardePerimetre(user), user };
     await e.avant(a, c);
-    const r = await contexte.run({ user }, () => e.faire(a, c));
+    const r = await contexte.run({ user }, () => avecActeur(user.email, () => e.faire(a, c)));
     return r === undefined ? null : processFirestoreDoc(r as DocumentData);
 }
 

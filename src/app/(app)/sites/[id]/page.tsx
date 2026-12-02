@@ -1,5 +1,6 @@
 'use client';
 
+import { Tracabilite } from '@/components/audit/tracabilite';
 import { TYPES_P1, familleP1, libelleFamilleP1 } from '@/lib/p1/familles';
 import { PastilleActivite } from '@/components/ui/pastilles';
 import { FacturesEnergie } from '@/components/sites/factures-energie';
@@ -792,6 +793,7 @@ export default function SiteDetailsPage() {
                         <span aria-hidden>·</span>
                         <span>{[site.address, [site.postalCode, site.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</span>
                     </p>
+                    <Tracabilite objet={site} collection="sites" id={site.id} className="mt-1" />
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                     <Button variant="outline" onClick={() => setModifierSite(true)}><Edit className="mr-2 h-4 w-4" />Modifier le site</Button>

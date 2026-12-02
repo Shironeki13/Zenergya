@@ -3,6 +3,7 @@ import { initializeApp, getApps, getApp, cert, type App } from 'firebase-admin/a
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { installerTrace } from '@/lib/audit/trace';
 
 /**
  * Firebase Admin SDK (serveur uniquement).
@@ -36,6 +37,10 @@ try {
 } catch {
     // Déjà configuré (rechargement à chaud en développement).
 }
+// Traçabilité : créé / modifié (date, auteur) sur chaque document, journal des collections sensibles (lib/audit).
+installerTrace(async cookie => {
+    try { return (await adminAuth.verifySessionCookie(cookie, false)).email ?? null; } catch { return null; }
+});
 
 /**
  * Bucket Cloud Storage du projet (archives des factures et avoirs).

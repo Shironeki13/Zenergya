@@ -1,7 +1,7 @@
 import { db } from '@/lib/firebase';
 import { ecrireServeur, lireServeur } from '@/services/lecture';
 import type { Client, Contact, Site, Contract, Invoice, CreditNote, MeterReading, Company, Agency, Sector, Activity, User, Role, Schedule, Term, Typology, VatRate, RevisionFormula, PaymentTerm, PricingRule, Market, Meter, MeterType, Index, IndexValue, RevisionRule, Service, InvoiceStatus, Amendment, Termination, Renewal, TrusteeChange, BeChange, Interest, Dju, DjuMonthly, WeatherStation, SettlementRule, ServiceSettlement, SettlementMethodType, SettlementTargetType, WorkProject, WorkQuote, ProgressSituation, AdvWorkQuote, AdvWorkQuoteVersion, AdvWorkQuoteLine, AdvWorkAffair, AdvWorkBudgetLine, AdvWorkLot, AdvWorkPoste, AdvWorkSituation, AdvWorkSituationLine, AdvPurchaseOrder, AdvPurchaseOrderLine, AdvCatalogArticle, AdvCatalogOuvrage, AdvOuvrageComposant } from '@/lib/types';
-import { collection, getDocs, doc, getDoc, addDoc, updateDoc, deleteDoc, query, where, DocumentData, writeBatch, runTransaction, Timestamp } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc, query, where, DocumentData, writeBatch, runTransaction, Timestamp } from 'firebase/firestore';
 import { planSiteSync } from '@/lib/contracts/site-sync';
 import { amountsDiffer, computeSiteAmounts, todayInParis } from '@/lib/services/site-amounts';
 
@@ -193,14 +193,8 @@ export async function updateIndex(id: string, data: Partial<Omit<Index, 'id'>>) 
     return updateSettingItem('indices', id, data);
 }
 export async function deleteIndex(id: string) {
-    // 1. Delete all associated index values
-    const q = query(collection(db, 'indexValues'), where("indexId", "==", id));
-    const snapshot = await getDocs(q);
-    const deletePromises = snapshot.docs.map(doc => deleteDoc(doc.ref));
-    await Promise.all(deletePromises);
-
-    // 2. Delete the index itself
-    return deleteSettingItem('indices', id);
+    // L'indice et ses valeurs.
+    await ecrireServeur('deleteParamCascade', ['indices', id]);
 }
 
 
@@ -272,29 +266,17 @@ export async function getMeterReadingsByMeter(meterId: string): Promise<MeterRea
 
 
 // --- Fonctions de Paramétrage (Firestore) ---
+// Écrits par le serveur (services/ecritures-admin.ts) : droits contrôlés, et création / modification tracées.
 async function createSettingItem(collectionName: string, data: DocumentData): Promise<any> {
-    const collectionRef = collection(db, collectionName);
-    const cleanData = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
-    try {
-        const docRef = await addDoc(collectionRef, cleanData);
-        return { id: docRef.id, ...data };
-    } catch (e: any) {
-        console.error(`Firestore Error in createSettingItem (${collectionName}):`, e);
-        console.error('Problematic Data:', JSON.stringify(data, null, 2));
-        throw e;
-    }
+    return ecrireServeur<any>('createParam', [collectionName, data]);
 }
 
-
 async function updateSettingItem(collectionName: string, id: string, data: DocumentData): Promise<void> {
-    const docRef = doc(db, collectionName, id);
-    // Champ non fourni (undefined) : valeur existante conservée (Firestore refuse undefined).
-    await updateDoc(docRef, Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)));
+    await ecrireServeur('updateParam', [collectionName, id, data]);
 }
 
 async function deleteSettingItem(collectionName: string, id: string): Promise<void> {
-    const docRef = doc(db, collectionName, id);
-    await deleteDoc(docRef);
+    await ecrireServeur('deleteParam', [collectionName, id]);
 }
 
 // Sociétés
@@ -317,18 +299,8 @@ export async function updateCompany(id: string, data: Partial<Omit<Company, 'id'
     return updateSettingItem('companies', id, companyData);
 }
 export async function deleteCompany(id: string) {
-    const batch = writeBatch(db);
-    const companyRef = doc(db, "companies", id);
-    batch.delete(companyRef);
-    const agenciesQuery = query(collection(db, "agencies"), where("companyId", "==", id));
-    const agenciesSnapshot = await getDocs(agenciesQuery);
-    for (const agencyDoc of agenciesSnapshot.docs) {
-        const sectorsQuery = query(collection(db, "sectors"), where("agencyId", "==", agencyDoc.id));
-        const sectorsSnapshot = await getDocs(sectorsQuery);
-        sectorsSnapshot.forEach(sectorDoc => batch.delete(sectorDoc.ref));
-        batch.delete(agencyDoc.ref);
-    }
-    await batch.commit();
+    // La société, ses agences et leurs secteurs.
+    await ecrireServeur('deleteParamCascade', ['companies', id]);
 }
 
 
@@ -343,13 +315,8 @@ export async function updateAgency(id: string, name: string, companyId: string, 
     return updateSettingItem('agencies', id, { name, companyId, ...(code && { code }) });
 }
 export async function deleteAgency(id: string) {
-    const batch = writeBatch(db);
-    const agencyRef = doc(db, "agencies", id);
-    batch.delete(agencyRef);
-    const sectorsQuery = query(collection(db, "sectors"), where("agencyId", "==", id));
-    const sectorsSnapshot = await getDocs(sectorsQuery);
-    sectorsSnapshot.forEach(sectorDoc => batch.delete(sectorDoc.ref));
-    await batch.commit();
+    // L'agence et ses secteurs.
+    await ecrireServeur('deleteParamCascade', ['agencies', id]);
 }
 
 // Secteurs
@@ -645,16 +612,15 @@ export async function getWeatherStations(): Promise<WeatherStation[]> {
 }
 
 export async function createWeatherStation(data: Omit<WeatherStation, 'id'>): Promise<WeatherStation> {
-    const docRef = await addDoc(collection(db, 'weatherStations'), data);
-    return { id: docRef.id, ...data };
+    return createSettingItem('weatherStations', data);
 }
 
 export async function updateWeatherStation(id: string, data: Partial<Omit<WeatherStation, 'id'>>) {
-    return updateDoc(doc(db, 'weatherStations', id), data);
+    return updateSettingItem('weatherStations', id, data);
 }
 
 export async function deleteWeatherStation(id: string) {
-    return deleteDoc(doc(db, 'weatherStations', id));
+    return deleteSettingItem('weatherStations', id);
 }
 
 // DjuMonthly
@@ -671,9 +637,9 @@ export async function upsertDjuMonthly(data: Omit<DjuMonthly, 'id'>): Promise<vo
     );
     const snapshot = await getDocs(q);
     if (snapshot.empty) {
-        await addDoc(collection(db, 'djuMonthly'), data);
+        await createSettingItem('djuMonthly', data);
     } else {
-        await updateDoc(snapshot.docs[0].ref, { value: data.value, source: data.source });
+        await updateSettingItem('djuMonthly', snapshot.docs[0].id, { value: data.value, source: data.source });
     }
 }
 
@@ -743,8 +709,7 @@ export async function getDjuTotal(stationCode: string, startDate: string, endDat
 }
 
 export async function createDju(data: Omit<Dju, 'id'>): Promise<any> {
-    const docRef = await addDoc(collection(db, 'djus'), data);
-    return { id: docRef.id, ...data };
+    return createSettingItem('djus', data);
 }
 
 // Relevés de Compteurs (Suite)
@@ -763,8 +728,7 @@ export async function getSettlementRules(): Promise<SettlementRule[]> {
 }
 
 export async function createSettlementRule(data: Omit<SettlementRule, 'id'>): Promise<any> {
-    const docRef = await addDoc(collection(db, 'settlement_rules'), data);
-    return { id: docRef.id, ...data };
+    return createSettingItem('settlement_rules', data);
 }
 
 export async function getSettlementsByService(serviceId: string): Promise<ServiceSettlement[]> {
