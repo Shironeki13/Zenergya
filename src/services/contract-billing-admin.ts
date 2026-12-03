@@ -338,7 +338,7 @@ function piecesDeLApercu(contract: Contract, echeances: EcheanceDue[], date: str
     if (!echeances.length) return undefined;
     const debut = echeances.map(e => e.debut).sort()[0], fin = echeances.map(e => e.fin).sort().at(-1);
     if (contract.invoicingType !== 'par-site') {
-        const a = piecesApercu(contract, { date, debut, fin });
+        const a = piecesApercu(contract, { date, debut, fin, siteIds: [...new Set(echeances.flatMap(e => e.siteIds))].sort() });
         return a.pieces.length ? a : undefined;
     }
     const parSite = new Map(echeances.map(e => [e.siteIds[0], e.site]));

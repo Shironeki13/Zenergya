@@ -114,6 +114,12 @@ export type ChorusLegalCommitment = {
     startDate: string;  // YYYY-MM-DD
     endDate?: string;   // YYYY-MM-DD, incluse ; vide = sans fin
     comment?: string;
+    /** Numéro de commande du client (distinct de l'engagement juridique). */
+    orderNumber?: string;
+    /** Imputation budgétaire (IB, « fonction ») du client. */
+    budgetLine?: string;
+    /** Sites couverts ; vide : tous les sites du contrat. Un engagement propre au site prime sur un engagement global. */
+    siteIds?: string[];
     /** Bon de commande (PDF) : joint à chaque facture datée dans la période de l'engagement. */
     piece?: import('@/lib/billing/pieces-jointes').PieceJointe;
 };
@@ -1101,6 +1107,8 @@ export type RevisionRule = {
     missingValue?: 'bloquer' | 'derniere-connue';
     /** Mode « publication » : indices publiés à la date de révision (défaut) ou à la date de facturation. */
     publicationReference?: 'revision' | 'facturation';
+    /** Mode « publication » : indices connus N mois avant la date de référence (ex. connus au 01/07 pour une révision au 01/10 : 3). */
+    publicationOffsetMonths?: number;
 }
 
 export type ServiceType = 'P1' | 'P2' | 'P3';

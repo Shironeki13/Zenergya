@@ -74,7 +74,7 @@ const propre = (a: AnnexeFacture): AnnexeFacture =>
 /**
  * Pièces jointes aux factures du contrat : mode de transmission (séparées ou fusionnées) et annexes déposées en amont,
  * jointes à toutes les factures, à celles d'une période, ou à la prochaine seulement. Le bon de commande se dépose
- * sur l'engagement juridique (Chorus Pro, ci-dessus).
+ * sur son engagement (carte « Bons de commande / engagements »).
  */
 export function PiecesJointesFacturesCard({ contract, sites, onSaved }: {
     contract: Contract; sites: { id: string; name: string }[]; onSaved: () => void;
@@ -112,7 +112,7 @@ export function PiecesJointesFacturesCard({ contract, sites, onSaved }: {
             <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base"><Paperclip className="h-4 w-4" /> Pièces jointes aux factures</CardTitle>
                 <CardDescription>
-                    Déposées avant l'émission et figées sur chaque facture émise. Le bon de commande se dépose sur l'engagement juridique (Chorus Pro).
+                    Déposées avant l'émission et figées sur chaque facture émise. Valables pour toutes les factures du contrat, quel que soit leur mode d'envoi. Le bon de commande se dépose sur son engagement (carte « Bons de commande / engagements »).
                     Visez 4 Mo par pièce au plus (10 Mo maximum acceptés par Chorus Pro).
                 </CardDescription>
             </CardHeader>

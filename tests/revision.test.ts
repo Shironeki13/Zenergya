@@ -189,4 +189,8 @@ test('indice retenu : valeur du mois (dernière connue si absente) ou dernier in
     assert.match(sansDelai.error, /dates de publication inconnues : renseignez le délai de publication/);
     assert.equal(indiceEnClair({ ...pub, publicationReference: 'facturation' }), 'Dernier indice publié à la date de la facture (la première après la révision) ; coefficient arrondi à 6 décimales.');
     assert.equal(datePublicationValeur({ period: '2025-12' }, { publicationDelayDays: 75 }), '2026-03-16');
+    // Indices connus 3 mois avant (révision au 20/04/2026, connus au 20/01/2026) : octobre 2025, comme au 20/01.
+    assert.equal(periode({ ...pub, publicationOffsetMonths: 3 }, '2026-04-20'), '2025-10');
+    assert.equal(periode(pub, '2026-04-20'), '2026-01');
+    assert.equal(indiceEnClair({ ...pub, publicationOffsetMonths: 3 }), 'Dernier indice publié 3 mois avant la date de révision (indices connus à cette date) ; coefficient arrondi à 6 décimales.');
 });

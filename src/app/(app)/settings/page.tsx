@@ -1449,6 +1449,7 @@ const RevisionRulesSection = () => {
     const [indexSelection, setIndexSelection] = useState<'periode' | 'publication'>('periode');
     const [missingValue, setMissingValue] = useState<'bloquer' | 'derniere-connue'>('bloquer');
     const [publicationReference, setPublicationReference] = useState<'revision' | 'facturation'>('revision');
+    const [publicationOffsetMonths, setPublicationOffsetMonths] = useState(0);
     const [paramA, setParamA] = useState<string>('');
     const [paramB, setParamB] = useState<string>('');
     const [ruleIndices, setRuleIndices] = useState<{ indexId: string; coefficient: number }[]>([]);
@@ -1489,6 +1490,7 @@ const RevisionRulesSection = () => {
             setIndexSelection(item.indexSelection ?? 'periode');
             setMissingValue(item.missingValue ?? 'bloquer');
             setPublicationReference(item.publicationReference ?? 'revision');
+            setPublicationOffsetMonths(item.publicationOffsetMonths ?? 0);
             setParamA(item.paramA !== undefined ? String(item.paramA) : '');
             setParamB(item.paramB !== undefined ? String(item.paramB) : '');
             setRuleIndices(item.indices || []);
@@ -1532,7 +1534,7 @@ const RevisionRulesSection = () => {
         setIsSubmitting(true);
         try {
             const data = {
-                name, code, description, type, nbMonths, lagMonths, decimals, rounding, indexSelection, missingValue, publicationReference, indices: validIndices, activityId, p1Type,
+                name, code, description, type, nbMonths, lagMonths, decimals, rounding, indexSelection, missingValue, publicationReference, publicationOffsetMonths, indices: validIndices, activityId, p1Type,
                 ...(type === 'PONDERE_A_B' && { paramA: Number(paramA) || 0, paramB: Number(paramB) || 0 }),
             };
             if (editingItem) {
@@ -1725,14 +1727,15 @@ const RevisionRulesSection = () => {
                                             <SelectContent><SelectItem value="bloquer">Bloquer la facture</SelectItem><SelectItem value="derniere-connue">Dernière valeur connue</SelectItem></SelectContent>
                                         </Select>
                                     </div>
-                                </>) : (
+                                </>) : (<>
                                     <div className="space-y-2"><Label htmlFor="ruleRef">Publié à la date</Label>
                                         <Select value={publicationReference} onValueChange={v => setPublicationReference(v as 'revision' | 'facturation')}>
                                             <SelectTrigger id="ruleRef"><SelectValue /></SelectTrigger>
                                             <SelectContent><SelectItem value="revision">de la révision</SelectItem><SelectItem value="facturation">de la facture</SelectItem></SelectContent>
                                         </Select>
                                     </div>
-                                )}
+                                    <div className="space-y-2"><Label htmlFor="ruleOffset" title="Indices connus N mois avant cette date (ex. révision au 01/10, indices connus au 01/07 : 3)">Connus N mois avant</Label><Input id="ruleOffset" type="number" min={0} max={12} value={publicationOffsetMonths} onChange={e => setPublicationOffsetMonths(Math.min(12, Math.max(0, Number(e.target.value) || 0)))} /></div>
+                                </>)}
                                 <div className="space-y-2"><Label htmlFor="ruleDec">Décimales</Label><Input id="ruleDec" type="number" min={2} max={6} value={decimals} onChange={e => setDecimals(Math.min(6, Math.max(2, Number(e.target.value) || 4)))} /></div>
                                 <div className="space-y-2"><Label htmlFor="ruleRound">Arrondi</Label>
                                     <Select value={rounding} onValueChange={v => setRounding(v as 'nearest' | 'up')}>
@@ -1746,7 +1749,7 @@ const RevisionRulesSection = () => {
                                 </>)}
                                 <div className="col-span-5 rounded-md border bg-muted/30 p-2 text-xs">
                                     <p className="font-medium">{formuleEnClair({ type, paramA: paramA === '' ? undefined : Number(paramA), paramB: paramB === '' ? undefined : Number(paramB), indices: ruleIndices.filter(i => i.indexId) }, indices)}</p>
-                                    <p className="text-muted-foreground">{indiceEnClair({ type, nbMonths, lagMonths, decimals, rounding, indexSelection, missingValue, publicationReference })}{indexSelection === 'publication' ? ' La date de publication vient de la synchronisation, sinon du délai de publication habituel de l\'indice (Indices).' : ''}</p>
+                                    <p className="text-muted-foreground">{indiceEnClair({ type, nbMonths, lagMonths, decimals, rounding, indexSelection, missingValue, publicationReference, publicationOffsetMonths })}{indexSelection === 'publication' ? ' La date de publication vient de la synchronisation, sinon du délai de publication habituel de l\'indice (Indices).' : ''}</p>
                                 </div>
                             </div>
 

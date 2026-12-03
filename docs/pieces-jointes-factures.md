@@ -8,8 +8,8 @@ fiche de révision, récapitulatif par bâtiment. Le PDF d'une facture émise n'
 
 | Pièce | Où | Jointe à |
 |---|---|---|
-| Bon de commande | Fiche contrat › Facturation électronique › engagement juridique (icône de dépôt) | Toute facture datée dans la période de l'engagement |
-| Annexe « toutes les factures » | Fiche contrat › Facturation électronique › Pièces jointes aux factures | Toutes les factures du contrat |
+| Bon de commande | Fiche contrat › onglet Factures › Bons de commande / engagements (icône de dépôt) | Toute facture datée dans la période de l'engagement, pour les sites qu'il couvre (multi-site : un bon de commande par engagement des sites de la facture) |
+| Annexe « toutes les factures » | Fiche contrat › onglet Factures › Pièces jointes aux factures | Toutes les factures du contrat |
 | Annexe « période » | idem, avec dates | Factures dont la période facturée recoupe ces dates |
 | Annexe « prochaine facture » | idem | La prochaine facture émise seulement (puis marquée « jointe à FA-… ») |
 
@@ -57,6 +57,9 @@ Idempotent : une facture déjà pourvue n'est pas retraitée. Les proformas n'on
 Consultation : fiche facture (bandeau « Pièces jointes ») ; `/api/documents/invoices/{id}/pieces?n=1` ou `?fusion=1`.
 L'aperçu de la page Facturation liste les pièces qui seront jointes, avec les alertes de taille.
 
-## Suite prévue
+## Révision « indices connus N mois avant »
 
-- Engagement, commande et imputation budgétaire par site ; révision « indices connus N mois avant ».
+Règle de révision en mode « Dernier indice publié » : champ **Connus N mois avant** (Paramètres › Règles de révision).
+La date de référence (révision ou facture) recule de N mois ; l'indice retenu est le dernier publié à cette date.
+Marseille : révision au 01/10, indices connus au 01/07 → N = 3 ; formule 0,15 + 0,6 × IMS/IMS₀ + 0,25 × BT50/BT50₀,
+arrondi au millième supérieur (3 décimales, au supérieur).

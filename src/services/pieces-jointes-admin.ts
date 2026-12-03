@@ -8,7 +8,6 @@ import {
 } from '@/lib/billing/pieces-jointes';
 import { ficheRevision } from '@/lib/billing/fiche-revision';
 import { recapSites, type FactureRecap } from '@/lib/billing/recap-sites';
-import { legalCommitmentAt } from '@/lib/einvoicing';
 import type { ArchivedPdf, Client, Contract, Index, Invoice, RevisionRule } from '@/lib/types';
 
 /**
@@ -102,15 +101,15 @@ export async function recapSitesPdf(inv: Invoice & { id: string }, contrat: (Con
     const annuels = Object.fromEntries(services.filter(d => typeof d.get('price') === 'number').map(d => [d.id, d.get('price') as number]));
     const nomsSites = Object.fromEntries(sites.map(d => [d.id, { nom: d.get('name') as string, ...((d.get('siteNumber') || d.get('code')) && { numero: (d.get('siteNumber') || d.get('code')) as string }) }]));
     const date = jourIso(inv.date);
-    const ej = legalCommitmentAt(contrat?.chorus?.legalCommitments, date);
+    const engagements = contrat?.chorus?.legalCommitments ?? [];
     let autres: FactureRecap[] = [];
-    if (ej && contrat) {
+    if (engagements.length && contrat) {
         const q = await adminDb.collection('invoices').where('contractId', '==', contrat.id).get();
         autres = q.docs.map(d => ({ ...(d.data() as Invoice), id: d.id }))
             .filter(f => f.id !== inv.id && f.invoiceNumber && f.status !== 'proforma' && f.status !== 'cancelled' && !f.cancelledByCreditNoteId)
             .map(f => versRecap(f.id, f));
     }
-    const recap = recapSites(versRecap(inv.id, inv), { annuels, sites: nomsSites, ...(ej && { engagement: { numero: ej.number, debut: ej.startDate, ...(ej.endDate && { fin: ej.endDate }) } }), autres });
+    const recap = recapSites(versRecap(inv.id, inv), { annuels, sites: nomsSites, engagements, autres });
     const { client, societe } = await entete(inv, contrat);
     const { debut, fin } = periode(inv);
     const siret = (client as { siret?: string } | null)?.siret;
@@ -169,7 +168,8 @@ export async function joindrePieces(invoiceId: string): Promise<PieceFigee[]> {
     const contrat = kSnap.data() as Contract | undefined;
     if (!contrat) return [];
     const { debut, fin } = periode(inv);
-    const retenues = piecesPourFacture(contrat, { date: jourIso(inv.date), debut, fin, siteId: inv.siteId });
+    const siteIds = [...new Set((inv.lineItems ?? []).map(l => l.siteId).filter((s): s is string => !!s))].sort();
+    const retenues = piecesPourFacture(contrat, { date: jourIso(inv.date), debut, fin, siteId: inv.siteId, siteIds });
     const bucket = adminBucket();
     const base = inv.pdf.path.replace(/\.pdf$/i, '');
     const figees: PieceFigee[] = [];
@@ -264,7 +264,7 @@ export async function annexeGenereeFacture(invoiceId: string, type: 'revision' |
 export type PiecesApercu = { pieces: { nom: string; taille: number; origine: PieceFigee['origine']; detail: string; site?: string }[]; mode: ModePiecesJointes; alertes: string[] };
 
 /** Pièces qui seraient jointes à une facture du contrat (aperçu avant émission). */
-export function piecesApercu(contrat: Contract, f: { date: string; debut?: string; fin?: string; siteId?: string; site?: string }): PiecesApercu {
+export function piecesApercu(contrat: Contract, f: { date: string; debut?: string; fin?: string; siteId?: string; siteIds?: string[]; site?: string }): PiecesApercu {
     const mode = contrat.modePiecesJointes ?? 'separees';
     const retenues = piecesPourFacture(contrat, f);
     const fr = (d?: string) => (d ? d.split('-').reverse().join('/') : '');

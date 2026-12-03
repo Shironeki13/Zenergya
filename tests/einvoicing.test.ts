@@ -174,6 +174,15 @@ test("Chorus : engagement juridique du contrat selon la date, repli sur celui du
     assert.equal(legalCommitmentAt(contract.chorus.legalCommitments, '2025-12-31')?.number, 'EJ-2025');
 });
 
+test('Chorus : engagement propre au site de la facture (« une facture par site »), sinon celui de tous les sites', () => {
+    const contract = { chorus: { legalCommitments: [
+        { number: 'EJ-TOUS', startDate: '2026-01-01' },
+        { number: 'EJ-POLICE', startDate: '2026-01-01', endDate: '2026-09-30', siteIds: ['police'] },
+    ] } };
+    const ej = (siteId?: string) => resolveEInvoicing({ client: PUBLIC, contract, company: SOCIETE, documentDate: '2026-04-02', siteId }).chorus?.legalCommitment;
+    assert.deepEqual([ej('police'), ej('ecole'), ej()], ['EJ-POLICE', 'EJ-TOUS', 'EJ-TOUS']);
+});
+
 test('Chorus : code service et engagement exigés par le destinataire', () => {
     const client = { ...PUBLIC, chorusServiceCodeRequired: true, chorusLegalCommitmentRequired: true };
     const facture = resolveEInvoicing({ client, contract: null, company: SOCIETE, documentDate: '2026-10-15' });

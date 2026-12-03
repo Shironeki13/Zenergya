@@ -53,7 +53,8 @@ export const LIBELLE_MODE: Record<ModeAnnexe, string> = { toujours: 'Toutes les 
 /** Engagement juridique en vigueur à une date : même règle que l'adressage Chorus (lib/einvoicing). */
 export const engagementA = legalCommitmentAt;
 
-export type FactureCible = { date: string; debut?: string; fin?: string; siteId?: string };
+/** `siteId` : facture d'un site ; `siteIds` : sites des lignes d'une facture multi-site (un bon de commande par engagement). */
+export type FactureCible = { date: string; debut?: string; fin?: string; siteId?: string; siteIds?: string[] };
 export type PieceRetenue = { piece: PieceJointe; origine: OriginePiece; source: string };
 
 /** Pièces à joindre à une facture : bon de commande de l'engagement en vigueur, puis annexes du contrat. */
@@ -61,8 +62,12 @@ export function piecesPourFacture(contrat: { chorus?: { legalCommitments?: (Chor
     const jour = f.date.slice(0, 10);
     const debut = (f.debut ?? jour).slice(0, 10), fin = (f.fin ?? jour).slice(0, 10);
     const out: PieceRetenue[] = [];
-    const ej = engagementA(contrat.chorus?.legalCommitments, jour) as (ChorusLegalCommitment & { piece?: PieceJointe }) | undefined;
-    if (ej?.piece) out.push({ piece: ej.piece, origine: 'engagement', source: ej.number });
+    const sites: (string | undefined)[] = f.siteId ? [f.siteId] : f.siteIds?.length ? f.siteIds : [undefined];
+    const vus = new Set<string>();
+    for (const s of sites) {
+        const ej = engagementA(contrat.chorus?.legalCommitments, jour, s) as (ChorusLegalCommitment & { piece?: PieceJointe }) | undefined;
+        if (ej?.piece && !vus.has(ej.piece.path)) { vus.add(ej.piece.path); out.push({ piece: ej.piece, origine: 'engagement', source: ej.number }); }
+    }
     for (const a of contrat.annexesFacture ?? []) {
         if (a.siteId && f.siteId && a.siteId !== f.siteId) continue;
         if (a.siteId && !f.siteId) continue;

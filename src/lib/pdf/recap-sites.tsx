@@ -50,8 +50,14 @@ export function RecapSitesPdf({ data }: { data: RecapSitesData }) {
     const { recap } = data;
     const e = recap.engagement;
     const coefs = [...new Set(recap.lignes.map(l => l.coefficient).filter(c => c !== undefined))];
+    const parLigne = !e && recap.lignes.some(l => l.engagement);
+    const avecCommande = recap.lignes.some(l => l.engagement?.commande) && (parLigne || !e?.commande);
+    const avecIb = recap.lignes.some(l => l.engagement?.ib) && (parLigne || !e?.ib);
     const cols: Col[] = [
         { titre: 'N° site', largeur: 6, valeur: l => l.numeroSite ?? '' },
+        ...(parLigne ? [{ titre: 'N° engagement', largeur: 6, valeur: (l: LigneRecap) => l.engagement?.numero ?? '' }] : []),
+        ...(avecCommande ? [{ titre: 'N° commande', largeur: 6, valeur: (l: LigneRecap) => l.engagement?.commande ?? '' }] : []),
+        ...(avecIb ? [{ titre: 'Fonction (IB)', largeur: 5, valeur: (l: LigneRecap) => l.engagement?.ib ?? '' }] : []),
         { titre: 'Site', largeur: 15, valeur: l => l.site },
         { titre: 'Activité', largeur: 5, valeur: l => l.activite },
         { titre: 'Forfait annuel HT (base)', largeur: 8, droite: true, valeur: l => `${formatEur(l.annuelBase)}${l.annuelEstime ? '*' : ''}`, total: formatEur(recap.totaux.annuelBase) },
@@ -61,8 +67,8 @@ export function RecapSitesPdf({ data }: { data: RecapSitesData }) {
         { titre: 'Total révisé HT (période)', largeur: 8, droite: true, valeur: l => formatEur(l.periodeHT), total: formatEur(recap.totaux.periodeHT) },
         { titre: 'Total révisé TTC (période)', largeur: 8, droite: true, valeur: l => `${formatEur(l.periodeTTC)}`, total: formatEur(recap.totaux.periodeTTC) },
     ];
-    if (e) {
-        cols.push({ titre: `Total révisé HT sur le bon de commande (${coef(e.mois)} mois)`, largeur: 8.5, droite: true, valeur: l => formatEur(l.engagementHT ?? 0), total: formatEur(recap.totaux.engagementHT ?? 0) });
+    if (e || parLigne) {
+        cols.push({ titre: `Total révisé HT sur le bon de commande${e ? ` (${coef(e.mois)} mois)` : ''}`, largeur: 8.5, droite: true, valeur: l => formatEur(l.engagementHT ?? 0), total: formatEur(recap.totaux.engagementHT ?? 0) });
         // Au-delà de 4 factures (facturation mensuelle) : les précédentes en une colonne « déjà facturé ».
         const precedentes = recap.factures.length > 4 ? recap.factures.slice(0, -1) : [];
         if (precedentes.length) {
@@ -96,7 +102,8 @@ export function RecapSitesPdf({ data }: { data: RecapSitesData }) {
                     {data.siretClient && <Text style={s.ref}>{pdfTexte(`SIRET : `)}<Text style={s.fort}>{data.siretClient}</Text></Text>}
                     {data.marche && <Text style={s.ref}>{pdfTexte('Marché : ')}<Text style={s.fort}>{pdfTexte(data.marche)}</Text></Text>}
                     {data.contrat && <Text style={s.ref}>{pdfTexte('Contrat : ')}<Text style={s.fort}>{pdfTexte(data.contrat)}</Text></Text>}
-                    {e && <Text style={s.ref}>{pdfTexte('Bon de commande (engagement) : ')}<Text style={s.fort}>{pdfTexte(`${e.numero}, du ${formatDate(e.debut)}${e.fin ? ` au ${formatDate(e.fin)}` : ''}`)}</Text></Text>}
+                    {e && <Text style={s.ref}>{pdfTexte('Bon de commande (engagement) : ')}<Text style={s.fort}>{pdfTexte(`${e.numero}${e.commande ? `, commande ${e.commande}` : ''}${e.ib ? `, IB ${e.ib}` : ''}, du ${formatDate(e.debut)}${e.fin ? ` au ${formatDate(e.fin)}` : ''}`)}</Text></Text>}
+                    {parLigne && <Text style={s.ref}>{pdfTexte('Bons de commande : par site (colonnes).')}</Text>}
                 </View>
 
                 <View style={s.th} fixed>
@@ -112,7 +119,7 @@ export function RecapSitesPdf({ data }: { data: RecapSitesData }) {
                 </View>
 
                 {recap.lignes.some(l => l.annuelEstime) && <Text style={s.note}>{pdfTexte('* Forfait annuel estimé à partir de la période facturée (prestation sans prix annuel connu).')}</Text>}
-                <Text style={s.note}>{pdfTexte(`Forfait annuel révisé = forfait annuel de base × coefficient de révision. TTC au taux de TVA de chaque ligne.${e ? ' Montant du bon de commande = forfait annuel révisé × nombre de mois du bon de commande / 12 ; factures de la période du bon de commande émises à ce jour.' : ''}`)}</Text>
+                <Text style={s.note}>{pdfTexte(`Forfait annuel révisé = forfait annuel de base × coefficient de révision. TTC au taux de TVA de chaque ligne.${e || parLigne ? ' Montant du bon de commande = forfait annuel révisé × nombre de mois du bon de commande / 12 ; factures de la période du bon de commande émises à ce jour.' : ''}`)}</Text>
                 <View style={s.pied} fixed>
                     <Text>{pdfTexte(data.societe)}</Text>
                     <Text render={({ pageNumber, totalPages }) => `${data.facture} · Récapitulatif par site · Page ${pageNumber}/${totalPages}`} />

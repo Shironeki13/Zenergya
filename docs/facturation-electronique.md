@@ -49,7 +49,7 @@ l'annuaire Chorus Pro : **code service obligatoire** et **numéro d'engagement o
 | Cadre de facturation | **A1** facture du titulaire ou d'un fournisseur (par défaut) ; **A9** facture d'un sous-traitant en paiement direct, validée d'abord par le titulaire ; **A12** facture d'un cotraitant, validée d'abord par le mandataire du groupement |
 | SIRET (et code service) du valideur | A9 : titulaire ; A12 : mandataire. Obligatoire pour ces cadres |
 | Code service, numéro de marché | Propres au contrat ; vides = ceux du client |
-| Engagements juridiques par période | Numéro, début, fin (incluse). La facture prend l'engagement dont la période couvre sa date (le plus récent en cas de recouvrement), à défaut celui du client |
+| Engagements juridiques par période | Saisis dans l'onglet **Factures** du contrat (carte « Bons de commande / engagements ») : numéro, n° de commande, IB, début, fin (incluse), sites couverts (vide : tous), bon de commande PDF. La facture prend l'engagement dont la période couvre sa date, propre à son site s'il existe (« une facture par site »), sinon celui de tous les sites (le plus récent en cas de recouvrement), à défaut celui du client |
 
 Les cadres des marchés de travaux (A4, A10, A13…) ne sont pas encore gérés.
 

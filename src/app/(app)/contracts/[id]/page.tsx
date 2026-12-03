@@ -92,6 +92,7 @@ import { BeChangeDialog } from "@/components/contracts/events/BeChangeDialog";
 import { SiteImportDialog } from "@/components/contracts/SiteImportDialog";
 import { ContractEInvoicingCard } from "@/components/contracts/EInvoicingCard";
 import { PiecesJointesFacturesCard } from "@/components/contracts/pieces-jointes-factures";
+import { EngagementsCard } from "@/components/contracts/engagements-card";
 
 const ONGLETS_CONTRAT = ['synthese', 'sites', 'factures', 'budget', 'rfe', 'p1', 'historique'] as const;
 type OngletContrat = typeof ONGLETS_CONTRAT[number];
@@ -607,15 +608,14 @@ export default function ContractDetailPage() {
             onModifier={site => handleOpenSiteDialog(site)} onSupprimer={site => setSiteToDelete(site)} />
         </TabsContent>
 
-        <TabsContent value="factures" className="mt-4">
+        <TabsContent value="factures" className="mt-4 space-y-4">
+          <EngagementsCard contract={contract} sites={sites} onSaved={apresValidation} />
+          <PiecesJointesFacturesCard contract={contract} sites={sites} onSaved={apresValidation} />
           <TableauFactures factures={invoices} onGenerer={() => router.push(`/billing?contrat=${id}`)} description="Factures et proformas du contrat, du plus récent au plus ancien." />
         </TabsContent>
 
         <TabsContent value="rfe" className="mt-4">
-          <div className="space-y-4">
-            <ContractEInvoicingCard contract={contract} client={client} onSaved={apresValidation} />
-            <PiecesJointesFacturesCard contract={contract} sites={sites} onSaved={apresValidation} />
-          </div>
+          <ContractEInvoicingCard contract={contract} client={client} onSaved={apresValidation} />
         </TabsContent>
 
         {aDuP1 && (

@@ -170,7 +170,7 @@ export function assertCompanyCode(company: Company) {
  * État de transmission électronique d'une facture / d'un avoir, calculé à partir de la configuration
  * du client, de sa typologie, du contrat et de la société émettrice au moment de l'émission.
  */
-export async function computeEInvoicingState(params: { clientId: string; contractId?: string; company: Company; documentDate: string; purchaseOrderNumber?: string }): Promise<EInvoicingState | undefined> {
+export async function computeEInvoicingState(params: { clientId: string; contractId?: string; company: Company; documentDate: string; purchaseOrderNumber?: string; siteId?: string }): Promise<EInvoicingState | undefined> {
     const client = await getClient(params.clientId);
     if (!client) return undefined;
     const [typology, contract] = await Promise.all([
@@ -178,7 +178,7 @@ export async function computeEInvoicingState(params: { clientId: string; contrac
         params.contractId ? getContract(params.contractId) : Promise.resolve(null),
     ]);
     return initialEInvoicingState(resolveEInvoicing({
-        client, typology, contract, company: params.company, documentDate: params.documentDate, purchaseOrderNumber: params.purchaseOrderNumber,
+        client, typology, contract, company: params.company, documentDate: params.documentDate, purchaseOrderNumber: params.purchaseOrderNumber, siteId: params.siteId,
     }));
 }
 
@@ -233,7 +233,7 @@ export async function recomputeEInvoicingState(kind: EInvoicingKind, id: string)
         ? await getCompany(record.companyId)
         : await resolveIssuingCompany(await getContract(record.contractId), await getClient(record.clientId));
     if (!company) throw new Error('Société émettrice introuvable.');
-    const computed = await computeEInvoicingState({ clientId: record.clientId, contractId: record.contractId, company, documentDate: record.date });
+    const computed = await computeEInvoicingState({ clientId: record.clientId, contractId: record.contractId, company, documentDate: record.date, siteId: (record as Invoice).siteId });
     if (!computed) throw new Error('Client introuvable.');
 
     const previous = record.einvoicing;
@@ -310,7 +310,7 @@ export async function createInvoice(data: NewInvoice, company: Company, guard?: 
     assertCompanyCode(company);
     const issuedAt = new Date();
     const series = await prepareSeries('invoice', company.code, issuedAt);
-    const einvoicing = await computeEInvoicingState({ clientId: data.clientId, contractId: data.contractId, company, documentDate: data.date });
+    const einvoicing = await computeEInvoicingState({ clientId: data.clientId, contractId: data.contractId, company, documentDate: data.date, siteId: data.siteId });
     const invoiceNumber = await adminDb.runTransaction(async (tx) => {
         // Lectures avant écritures : verrou du contrat, puis compteur de numérotation.
         const bump = guard ? await checkBillingGuard(tx, guard) : undefined;
@@ -346,7 +346,7 @@ export async function convertProformaToInvoice(invoiceId: string): Promise<strin
     const issuedAt = new Date();
     const series = await prepareSeries('invoice', company.code, issuedAt);
     const einvoicing = await computeEInvoicingState({
-        clientId: proforma.clientId, contractId: proforma.contractId, company, documentDate: issuedAt.toISOString(),
+        clientId: proforma.clientId, contractId: proforma.contractId, company, documentDate: issuedAt.toISOString(), siteId: proforma.siteId,
     });
 
     return adminDb.runTransaction(async (tx) => {
@@ -404,7 +404,7 @@ export async function createCreditNote(
     const issuedAt = new Date();
     const series = await prepareSeries('creditNote', company.code, issuedAt);
     const calcule = await computeEInvoicingState({
-        clientId: first.clientId, contractId: first.contractId, company, documentDate: issuedAt.toISOString(),
+        clientId: first.clientId, contractId: first.contractId, company, documentDate: issuedAt.toISOString(), siteId: first.siteId,
     });
     // Avoir interne : annule une facture que le client n'a jamais reçue (rejet de la plateforme) ; jamais transmis.
     const einvoicing = options.interne && calcule

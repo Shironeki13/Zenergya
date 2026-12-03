@@ -78,11 +78,14 @@ export function chorusNeedsValidator(framework: ChorusFramework): boolean {
  * Engagement juridique en vigueur à une date : celui dont la période couvre la date,
  * le plus récent s'ils se recouvrent.
  */
-export function legalCommitmentAt(commitments: ChorusLegalCommitment[] | undefined, date: string): ChorusLegalCommitment | undefined {
+export function legalCommitmentAt(commitments: ChorusLegalCommitment[] | undefined, date: string, siteId?: string): ChorusLegalCommitment | undefined {
     const day = date.slice(0, 10);
+    // Engagement propre au site (s'il est donné) d'abord, puis engagement de tous les sites ; le plus récent.
+    const propre = (c: ChorusLegalCommitment) => (c.siteIds?.length ? 1 : 0);
     return (commitments ?? [])
         .filter(c => c.number?.trim() && c.startDate && c.startDate <= day && (!c.endDate || day <= c.endDate))
-        .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+        .filter(c => !c.siteIds?.length || (!!siteId && c.siteIds.includes(siteId)))
+        .sort((a, b) => propre(b) - propre(a) || b.startDate.localeCompare(a.startDate))[0];
 }
 
 const isSiret = (v?: string) => !!v && /^\d{14}$/.test(v.replace(/\s/g, '')) && luhnValid(v.replace(/\s/g, ''));
@@ -144,6 +147,8 @@ export function resolveEInvoicing(params: {
     documentDate?: string;
     /** Bon de commande propre à la facture (devis accepté) : engagement juridique prioritaire pour Chorus. */
     purchaseOrderNumber?: string;
+    /** Site de la facture (« une facture par site ») : engagement propre au site. */
+    siteId?: string;
 }): EInvoicingResolution {
     const { client, typology, contract, company, documentDate } = params;
     const { regime, regimeSource } = resolveRegime(client, typology);
@@ -181,7 +186,7 @@ export function resolveEInvoicing(params: {
     if (channel === 'chorus') {
         if (!client.siret) blocking.push('SIRET du client public manquant (obligatoire pour Chorus Pro).');
         if (!client.useChorus) warnings.push('Dépôt Chorus non activé sur la fiche client.');
-        chorus = resolveChorus({ client, contract, company, documentDate, purchaseOrderNumber: params.purchaseOrderNumber, blocking, warnings });
+        chorus = resolveChorus({ client, contract, company, documentDate, purchaseOrderNumber: params.purchaseOrderNumber, siteId: params.siteId, blocking, warnings });
     }
 
     // Obligation d'émission : B2G toujours concerné (Chorus Pro) ; sinon selon la date propre à la société.
@@ -204,6 +209,7 @@ function resolveChorus(params: {
     company?: Pick<Company, 'einvoicingStartDate' | 'siret'> | null;
     documentDate?: string;
     purchaseOrderNumber?: string;
+    siteId?: string;
     blocking: string[];
     warnings: string[];
 }): ChorusAddressing {
@@ -225,7 +231,7 @@ function resolveChorus(params: {
         missing('Code service exigé par le destinataire sur Chorus Pro, non renseigné (contrat ou client).');
     }
 
-    const commitment = legalCommitmentAt(settings.legalCommitments, date);
+    const commitment = legalCommitmentAt(settings.legalCommitments, date, params.siteId);
     const clientCommitment = client.chorusLegalCommitmentNumber?.trim();
     const order = params.purchaseOrderNumber?.trim();
     if (order) { chorus.legalCommitment = order; chorus.legalCommitmentSource = 'order'; }

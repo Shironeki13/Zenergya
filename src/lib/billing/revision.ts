@@ -164,7 +164,9 @@ export function revisionAt(config: RevisionConfig, date: string, indices: Index[
     const lag = rule.lagMonths ?? 1;
     const nb = Math.max(1, rule.nbMonths || 1);
     const publication = rule.indexSelection === 'publication';
-    const reference = publication && rule.publicationReference === 'facturation' && jourFacturation && jourFacturation > date ? jourFacturation : date;
+    const ref0 = publication && rule.publicationReference === 'facturation' && jourFacturation && jourFacturation > date ? jourFacturation : date;
+    // « Indices connus N mois avant » : la date de référence recule d'autant (révision au 01/10, connus au 01/07).
+    const reference = publication && rule.publicationOffsetMonths ? addMonthsDay(ref0, -rule.publicationOffsetMonths) : ref0;
     const fr = (d: string) => d.split('-').reverse().join('/');
     const details: RevisionIndexDetail[] = [];
     let weighted = 0;
@@ -234,12 +236,14 @@ export function formuleEnClair(rule: Pick<RevisionRule, 'type' | 'paramA' | 'par
 }
 
 /** Quel indice est pris à chaque révision, lisible ; avec la date anniversaire, le mois nommé (« décembre »). */
-export function indiceEnClair(rule: Pick<RevisionRule, 'type' | 'nbMonths' | 'lagMonths' | 'decimals' | 'rounding' | 'indexSelection' | 'missingValue' | 'publicationReference'>, anchorMd?: string | null): string {
+export function indiceEnClair(rule: Pick<RevisionRule, 'type' | 'nbMonths' | 'lagMonths' | 'decimals' | 'rounding' | 'indexSelection' | 'missingValue' | 'publicationReference' | 'publicationOffsetMonths'>, anchorMd?: string | null): string {
     if (rule.type === 'FIXE') return '';
     const lag = rule.lagMonths ?? 1, n = Math.max(1, rule.nbMonths || 1);
     const arrondiTexte = `coefficient arrondi à ${rule.decimals ?? 4} décimales${rule.rounding === 'up' ? ', au supérieur' : ''}.`;
     if (rule.indexSelection === 'publication') {
-        const ref = rule.publicationReference === 'facturation' ? 'à la date de la facture (la première après la révision)' : 'à la date de révision';
+        const n0 = rule.publicationOffsetMonths ?? 0;
+        const base = rule.publicationReference === 'facturation' ? 'la date de la facture (la première après la révision)' : 'la date de révision';
+        const ref = n0 > 0 ? `${n0} mois avant ${base} (indices connus à cette date)` : `à ${base}`;
         return `${n === 1 ? 'Dernier indice publié' : `Moyenne des ${n} derniers mois publiés`} ${ref} ; ${arrondiTexte}`;
     }
     const mois = anchorMd ? MOIS_FR[(Number(anchorMd.slice(0, 2)) - 1 - lag + 120) % 12] : null;

@@ -439,7 +439,7 @@ function Facturation() {
                                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                     Pièces jointes{apercu.pieces ? ` (${apercu.pieces.mode === 'fusionnees' ? 'fusionnées avec la facture' : 'séparées'})` : ''}
                                 </p>
-                                <Link href={`/contracts/${apercu.contrat.id}?onglet=rfe`} className="text-xs text-primary hover:underline">Gérer les pièces du contrat</Link>
+                                <Link href={`/contracts/${apercu.contrat.id}?onglet=factures`} className="text-xs text-primary hover:underline">Gérer les pièces du contrat</Link>
                             </div>
                             {apercu.pieces ? (
                                 <ul className="space-y-0.5">
