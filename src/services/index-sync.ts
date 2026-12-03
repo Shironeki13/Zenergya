@@ -20,6 +20,8 @@ export type SourceRapport = {
     statut: 'ok' | 'alerte' | 'erreur';
     recues: number;
     nouvelles: number;
+    /** Valeurs déjà enregistrées dont la date de publication a été complétée (absente, ou précisée par le flux RSS). */
+    datesCompletees?: number;
     /** Valeurs déjà enregistrées, révisées par la source. */
     modifiees: { period: string; avant: number; apres: number }[];
     rejetees: Rejet[];
@@ -51,11 +53,14 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
     const aujourdhui = options.aujourdhui ?? jourParis();
     const [indicesSnap, valeursSnap] = await Promise.all([adminDb.collection('indices').get(), adminDb.collection('indexValues').get()]);
     const idParCode = new Map(indicesSnap.docs.map(d => [String(d.get('code')), d.id]));
-    const valeurs = new Map<string, Map<string, { id: string; value: number }>>();   // indice → période → valeur
+    type Connue = { id: string; value: number; publicationDate?: string; publicationOrigine?: string; dateJO?: string };
+    const valeurs = new Map<string, Map<string, Connue>>();   // indice → période → valeur
     for (const d of valeursSnap.docs) {
         const indexId = String(d.get('indexId'));
         if (!valeurs.has(indexId)) valeurs.set(indexId, new Map());
-        valeurs.get(indexId)!.set(String(d.get('period')), { id: d.id, value: Number(d.get('value')) });
+        valeurs.get(indexId)!.set(String(d.get('period')), {
+            id: d.id, value: Number(d.get('value')), publicationDate: d.get('publicationDate') ?? undefined, publicationOrigine: d.get('publicationOrigine') ?? undefined, dateJO: d.get('dateJO') ?? undefined,
+        });
     }
 
     const sources: SourceRapport[] = [];
@@ -65,7 +70,7 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
         const regles = REGLES[famille];
         const s: SourceRapport = { code: f.code, famille, statut: 'ok', recues: 0, nouvelles: 0, modifiees: [], rejetees: [], dernierePeriode: null, retardMois: null, dureeMs: 0 };
         let indexId = idParCode.get(f.code);
-        const connues = (indexId && valeurs.get(indexId)) || new Map<string, { id: string; value: number }>();
+        const connues = (indexId && valeurs.get(indexId)) || new Map<string, Connue>();
         try {
             const recues = await avecDelai(f.fetch(), options.delaiMs ?? 45000);
             s.recues = recues.length;
@@ -79,7 +84,20 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
             const aModifier = acceptees.filter(v => connues.has(v.period) && connues.get(v.period)!.value !== v.value);
             s.nouvelles = aCreer.length;
             s.modifiees = aModifier.map(v => ({ period: v.period, avant: connues.get(v.period)!.value, apres: v.value }));
-            if (!dryRun && (aCreer.length || aModifier.length)) {
+            const pubDe = (period: string) => { const r = recueDe.get(period); return datePublication(period, plusRecente, r?.publishedAt, aujourdhui, { origine: r?.origineDate, publieLe: r?.publieLe, dateJO: r?.dateJO }); };
+            // Valeurs déjà enregistrées : date de publication absente complétée ; date « lue » ou « mise à jour » précisée
+            // par le flux RSS ; date de parution au JO ajoutée. Une date saisie à la main (sans origine) n'est jamais remplacée.
+            const aDater = acceptees.filter(v => connues.has(v.period) && connues.get(v.period)!.id).flatMap(v => {
+                const c = connues.get(v.period)!, p = pubDe(v.period), jo = recueDe.get(v.period)?.dateJO;
+                const maj: Record<string, string> = {};
+                if (p && (!c.publicationDate || (c.publicationOrigine && c.publicationOrigine !== 'rss' && p.origine === 'rss') || (c.publicationOrigine === 'detection' && p.origine === 'jo'))) {
+                    Object.assign(maj, { publicationDate: p.publicationDate, publicationOrigine: p.origine }, p.publieLe ? { publieLe: p.publieLe } : {});
+                }
+                if (jo && !c.dateJO) maj.dateJO = jo;
+                return Object.keys(maj).length ? [{ id: c.id, maj }] : [];
+            });
+            if (aDater.length) s.datesCompletees = aDater.length;
+            if (!dryRun && (aCreer.length || aModifier.length || aDater.length)) {
                 if (!indexId) {
                     const ref = await adminDb.collection('indices').add({ code: f.code, label: `Indice ${f.code} (Auto)`, unit: f.code === 'PEG' ? '€/MWh' : 'Index', active: true, decimals: 2, description: 'Créé par la synchronisation automatique' });
                     indexId = ref.id;
@@ -90,10 +108,11 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
                 for (const v of aCreer) {
                     // Date de publication : celle de la source, sinon le jour où la valeur apparaît (voir lib/indices/publication).
                     const r = recueDe.get(v.period);
-                    const pub = datePublication(v.period, plusRecente, r?.publishedAt, aujourdhui);
+                    const pub = pubDe(v.period);
                     lot.set(adminDb.collection('indexValues').doc(), {
                         indexId, period: v.period, value: v.value, source: sourceDe.get(v.period) ?? f.code, comment: 'Synchronisation automatique', lastUpdated: maintenant,
-                        premiereLecture: aujourdhui, ...(pub && { publicationDate: pub.publicationDate, publicationOrigine: pub.origine }),
+                        premiereLecture: aujourdhui, ...(pub && { publicationDate: pub.publicationDate, publicationOrigine: pub.origine }), ...(pub?.publieLe && { publieLe: pub.publieLe }),
+                        ...(r?.dateJO && { dateJO: r.dateJO }),
                         ...(r?.provisoire !== undefined && { provisoire: r.provisoire }),
                     });
                 }
@@ -106,9 +125,10 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
                         dateRevision: revise, ...(r?.provisoire !== undefined && { provisoire: r.provisoire }),
                     });
                 }
+                for (const d of aDater) lot.update(adminDb.collection('indexValues').doc(d.id), d.maj);
                 await lot.commit();
             }
-            for (const v of acceptees) connues.set(v.period, { id: connues.get(v.period)?.id ?? '', value: v.value });
+            for (const v of acceptees) connues.set(v.period, { ...connues.get(v.period), id: connues.get(v.period)?.id ?? '', value: v.value });
         } catch (e) {
             s.statut = 'erreur';
             s.erreur = e instanceof Error ? e.message : String(e);

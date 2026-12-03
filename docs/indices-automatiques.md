@@ -34,18 +34,28 @@ site soit vérifié normalement. S'il change, la source EMMY passera en échec :
 
 ## Date de publication (`src/lib/indices/publication.ts`)
 
-Les sources ne datent pas chaque valeur. La synchronisation enregistre, pour une **nouvelle** valeur :
+La synchronisation enregistre, pour chaque valeur :
 
-- **INSEE** : la date de dernière mise à jour de la série (`LAST_UPDATE` de l'API), qui est celle où sa valeur la
-  plus récente a paru (ex. BT40 de septembre 2026 publié le 13/11/2026). Le statut de l'observation est gardé :
-  **provisoire** (`OBS_QUAL` autre que `DEF`), affiché dans la liste des valeurs, ou définitive ;
+- **INSEE, dernière valeur** : la date de publication du **flux RSS de l'INSEE** (`bdm.insee.fr/series/sdmx/rss/donnees`,
+  champ `<pubDate>`, à la minute ; ramenée au jour de Paris), origine « rss ». Le flux liste les **jeux de données**
+  (dataflows) mis à jour sur les 30 derniers jours, pas les séries : chaque série INSEE est rattachée à son jeu dans le
+  registre (`createInseeFetcher(…, { dataflow })`, rattachement vérifié par l'API). La date du flux n'est retenue que si
+  elle tombe le jour de la mise à jour de la série (`LAST_UPDATE`) ; sinon (flux injoignable, publication de plus de
+  30 jours, autre série du jeu mise à jour), c'est `LAST_UPDATE` (origine « source »). L'heure exacte est gardée
+  (`publieLe`, infobulle de la liste des valeurs) ;
+- **INSEE, valeurs antérieures** : la date de parution au **Journal officiel** (`DATE_JO`, donnée valeur par valeur par
+  l'API), origine « jo », marquée « (JO) » ; elle est aussi gardée sur toutes les valeurs (`dateJO`) ;
+- le statut de l'observation : **provisoire** (`OBS_QUAL` autre que `DEF`) ou définitive ;
 - **CEE, PEG** (pas de date à la source) : le **jour où la synchronisation voit la valeur** pour la première fois,
-  marqué « (lue) » ; exact à un jour près si la synchronisation passe chaque jour ;
-- une valeur **ancienne** reprise en même temps qu'une plus récente (premier passage, historique) n'a **pas** de date
-  de publication connue ; le jour de sa première lecture est gardé (`premiereLecture`).
+  marqué « (lue) ».
 
-Une **révision** garde la date de première publication et ajoute `dateRevision`. Une date saisie à la main reste
-modifiable dans la fiche de la valeur.
+Rattachements actuels : BT40, BT41 → `INDEX-BT-TP-DIV-IM-2010` ; ICHT-TS → `ICHT-2008` ; EBI_2021 → `IPPI-2021`.
+Les séries arrêtées n'en ont pas besoin (plus de publication). Pour un nouvel indice INSEE : trouver son jeu de
+données (requête `…/series/sdmx/data/{JEU}?lastNObservations=1` contenant son `IDBANK`) et le déclarer.
+
+Les valeurs **déjà enregistrées** sont complétées au passage suivant : date absente renseignée (flux RSS ou JO), date
+« lue » ou « mise à jour » précisée par le flux RSS, date du JO ajoutée. Une date **saisie à la main** n'est jamais
+remplacée. Une **révision** garde la date de première publication et ajoute `dateRevision`.
 
 ## Journal
 

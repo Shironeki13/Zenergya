@@ -81,3 +81,27 @@ test('date de publication : source si elle la donne, sinon jour de première lec
     assert.deepEqual([v['2026-10'].publicationDate, v['2026-10'].provisoire], ['2026-12-02', true]);
     assert.deepEqual([v['2026-09'].value, v['2026-09'].publicationDate, v['2026-09'].dateRevision, v['2026-09'].provisoire], [121.4, '2026-11-04', '2026-12-02', false]);
 });
+
+test('dates INSEE : flux RSS (date et heure) pour la dernière valeur, Journal officiel pour les autres ; valeurs existantes complétées, date saisie gardée', async () => {
+    const lire = async (code: string) => {
+        const i = (await adminDb.collection('indices').where('code', '==', code).get()).docs[0];
+        return Object.fromEntries((await adminDb.collection('indexValues').where('indexId', '==', i.id).get()).docs.map(d => [d.get('period'), d.data()]));
+    };
+    // Valeurs déjà enregistrées : juillet sans date, août avec une date saisie à la main.
+    const idx = await adminDb.collection('indices').add({ code: 'SYN-RSS', label: 'RSS', unit: '', active: true });
+    await adminDb.collection('indexValues').add({ indexId: idx.id, period: '2026-07', value: 130 });
+    await adminDb.collection('indexValues').add({ indexId: idx.id, period: '2026-08', value: 131, publicationDate: '2026-10-14' });
+    const insee: IndexFetcher = { code: 'SYN-RSS', fetch: async () => [
+        { period: '2026-07', value: 130, source: 'INSEE', publishedAt: '2026-11-13', origineDate: 'rss', publieLe: '2026-11-13T11:00:00.000Z', dateJO: '2026-09-16' },
+        { period: '2026-08', value: 131, source: 'INSEE', publishedAt: '2026-11-13', origineDate: 'rss', publieLe: '2026-11-13T11:00:00.000Z', dateJO: '2026-10-16' },
+        { period: '2026-09', value: 132, source: 'INSEE', publishedAt: '2026-11-13', origineDate: 'rss', publieLe: '2026-11-13T11:00:00.000Z', dateJO: '2026-11-15' },
+    ] };
+    const r = await synchroniserIndices({ aujourdhui: '2026-12-03', fetchers: [insee] });
+    const v = await lire('SYN-RSS');
+    assert.deepEqual([v['2026-09'].publicationDate, v['2026-09'].publicationOrigine, v['2026-09'].publieLe, v['2026-09'].dateJO], ['2026-11-13', 'rss', '2026-11-13T11:00:00.000Z', '2026-11-15']);
+    assert.deepEqual([v['2026-07'].publicationDate, v['2026-07'].publicationOrigine, v['2026-07'].dateJO], ['2026-09-16', 'jo', '2026-09-16']);
+    assert.deepEqual([v['2026-08'].publicationDate, v['2026-08'].publicationOrigine, v['2026-08'].dateJO], ['2026-10-14', undefined, '2026-10-16']);
+    assert.deepEqual([r.sources[0].nouvelles, r.sources[0].datesCompletees], [1, 2]);
+    // Passage suivant : rien à compléter.
+    assert.equal((await synchroniserIndices({ aujourdhui: '2026-12-04', fetchers: [insee] })).sources[0].datesCompletees, undefined);
+});

@@ -33,3 +33,21 @@ test('lecture INSEE : date de mise à jour de la série et statut de chaque vale
         assert.deepEqual(r.map(x => [x.period, x.value, x.publishedAt, x.provisoire]), [['2026-06', 148.5, '2026-09-15', true], ['2026-05', 148.3, '2026-09-15', false]]);
     } finally { globalThis.fetch = avant; }
 });
+
+import { jourParisDe, lireRssInsee } from '../src/lib/indices/fetchers/insee-rss';
+
+test('flux RSS INSEE : date de publication par jeu de données ; jour de Paris ; dates du flux et du Journal officiel', () => {
+    const xml = `<rss version="2.0"><channel><title>Séries</title><pubDate>Thu, 03 Dec 2026 11:04:41 GMT</pubDate>
+        <item><title>[INDEX-BT-TP-DIV-IM-2010] Index bâtiment</title><pubDate>Fri, 13 Nov 2026 11:00:00 GMT</pubDate></item>
+        <item><title>[INDEX-BT-TP-DIV-IM-2010] Index bâtiment</title><pubDate>Fri, 13 Oct 2026 11:00:00 GMT</pubDate></item>
+        <item><title>[IPPI-2021] Indices de prix de production</title><pubDate>Thu, 26 Nov 2026 23:30:00 GMT</pubDate></item>
+        <item><title>Sans identifiant</title><pubDate>Thu, 26 Nov 2026 07:45:00 GMT</pubDate></item></channel></rss>`;
+    const m = lireRssInsee(xml);
+    assert.deepEqual([...m], [['INDEX-BT-TP-DIV-IM-2010', '2026-11-13T11:00:00.000Z'], ['IPPI-2021', '2026-11-26T23:30:00.000Z']]);
+    assert.equal(jourParisDe(m.get('IPPI-2021')!), '2026-11-27');
+    // Dernière valeur : date du flux RSS (avec l'heure) ; valeurs plus anciennes : date du Journal officiel.
+    assert.deepEqual(datePublication('2026-09', '2026-09', '2026-11-13', '2026-12-03', { origine: 'rss', publieLe: '2026-11-13T11:00:00.000Z', dateJO: '2026-11-15' }),
+        { publicationDate: '2026-11-13', origine: 'rss', publieLe: '2026-11-13T11:00:00.000Z' });
+    assert.deepEqual(datePublication('2026-08', '2026-09', '2026-11-13', '2026-12-03', { dateJO: '2026-10-16' }), { publicationDate: '2026-10-16', origine: 'jo' });
+    assert.equal(datePublication('2026-08', '2026-09', '2026-11-13', '2026-12-03', { dateJO: '2027-01-01' }), null);
+});

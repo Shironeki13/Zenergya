@@ -1064,8 +1064,12 @@ export type IndexValue = {
     comment?: string;
     /** Date de publication par la source (AAAA-MM-JJ) : saisie, ou fixée par la synchronisation (lib/indices/publication). */
     publicationDate?: string;
-    /** Synchronisation : d'où vient la date de publication (source, ou jour de première lecture). */
-    publicationOrigine?: 'source' | 'detection';
+    /** Synchronisation : d'où vient la date de publication (flux RSS INSEE, mise à jour de la série, Journal officiel, ou jour de première lecture). */
+    publicationOrigine?: 'rss' | 'source' | 'jo' | 'detection';
+    /** Date et heure exactes de publication (ISO, flux RSS de l'INSEE). */
+    publieLe?: string;
+    /** Date de parution au Journal officiel (INSEE). */
+    dateJO?: string;
     /** Synchronisation : jour où la valeur a été lue pour la première fois. */
     premiereLecture?: string;
     /** Valeur provisoire selon la source (INSEE : statut autre que définitif). */

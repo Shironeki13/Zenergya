@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import { IndexFetchResult, IndexFetcher } from '../types';
 import { estProvisoire } from '../publication';
+import { datesRssInsee, jourParisDe } from './insee-rss';
 
 /**
  * INSEE period SDMX (e.g. "2024-01", "2024-Q1", "2024-S1", "2024") to YYYY-MM
@@ -38,7 +39,10 @@ function inseePeriodToMonth(period: string): string {
     return period;
 }
 
-export function createInseeFetcher(code: string, idbank: string, options: { arretee?: boolean } = {}): IndexFetcher {
+/**
+ * `dataflow` : jeu de données BDM de la série (vérifié), pour lire sa date de publication dans le flux RSS de l'INSEE.
+ */
+export function createInseeFetcher(code: string, idbank: string, options: { arretee?: boolean; dataflow?: string } = {}): IndexFetcher {
     return {
         code,
         famille: 'statistique',
@@ -64,6 +68,9 @@ export function createInseeFetcher(code: string, idbank: string, options: { arre
             // Date de dernière mise à jour de la série : celle où sa valeur la plus récente a été publiée.
             const serie = $('Series, [local-name="Series"]').first();
             const miseAJour = serie.attr('LAST_UPDATE') || serie.attr('last_update') || undefined;
+            // Flux RSS : publication du jeu de données (date et heure), retenue si elle tombe le jour de la mise à jour de la série.
+            const rss = options.dataflow ? (await datesRssInsee()).get(options.dataflow) : undefined;
+            const rssRetenu = rss && miseAJour && jourParisDe(rss) === miseAJour.slice(0, 10) ? rss : undefined;
 
             // Improved parsing for SDMX XML with namespaces
             const observations = $('Obs, [local-name="Obs"]');
@@ -78,11 +85,13 @@ export function createInseeFetcher(code: string, idbank: string, options: { arre
                     const value = parseFloat(valueStr.replace(',', '.'));
                     if (!isNaN(value)) {
                         const qualite = $(el).attr('OBS_QUAL') || el.attribs?.OBS_QUAL;
+                        const jo = $(el).attr('DATE_JO') || el.attribs?.DATE_JO;
                         results.push({
                             period: inseePeriodToMonth(period),
                             value,
                             source: 'INSEE SDMX (bdm.insee.fr)',
-                            ...(miseAJour && { publishedAt: miseAJour }),
+                            ...(rssRetenu ? { publishedAt: jourParisDe(rssRetenu), publieLe: rssRetenu, origineDate: 'rss' as const } : miseAJour && { publishedAt: miseAJour, origineDate: 'source' as const }),
+                            ...(jo && /^\d{4}-\d{2}-\d{2}/.test(jo) && { dateJO: jo.slice(0, 10) }),
                             ...(qualite && { provisoire: estProvisoire(qualite) }),
                         });
                     }
