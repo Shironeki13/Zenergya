@@ -50,6 +50,12 @@ export default function CreditNotesPage() {
     { id: 'motif', label: 'Motif', tri: r => r.reason, exporter: r => r.reason, cell: r => <span className="line-clamp-1 max-w-[320px]" title={r.reason}>{r.reason || '—'}</span> },
     { id: 'date', label: 'Date', tri: r => (jourIso(r.date) ? new Date(r.date) : null), exporter: r => jourIso(r.date), cell: r => (jourIso(r.date) ? new Date(r.date).toLocaleDateString('fr-FR') : '—') },
     { id: 'ttc', label: 'TTC', align: 'right', tri: r => Number(r.total) || 0, exporter: r => r.total, cell: r => <span className="font-medium text-destructive">{eur0(Number(r.total) || 0)}</span> },
+    {
+      id: 'compta', label: 'Compta', tri: r => r.comptabilite?.exporteLe ?? '', exporter: r => (r.comptabilite ? `${jourIso(r.comptabilite.exporteLe)} (${r.comptabilite.lotNumero})` : ''),
+      cell: r => r.comptabilite
+        ? <span className="text-xs" title={`Lot ${r.comptabilite.lotNumero}, par ${r.comptabilite.par}`}>{new Date(r.comptabilite.exporteLe).toLocaleDateString('fr-FR')}</span>
+        : <span className="text-xs text-muted-foreground">à exporter</span>,
+    },
   ], []);
 
   const filtres: FiltreTable<Ligne>[] = useMemo(() => [
@@ -57,6 +63,7 @@ export default function CreditNotesPage() {
     { id: 'nature', label: 'Nature', valeur: r => (r.nature === 'interne' ? 'Interne' : 'Standard') },
     { id: 'typeMotif', label: 'Motif', valeur: r => libelleMotif(r.motif) || 'Non typé' },
     { id: 'mois', label: 'Mois', valeur: r => r.mois, libelle: moisFr },
+    { id: 'compta', label: 'Comptabilité', valeur: r => (r.comptabilite ? 'Exporté' : 'À exporter') },
   ], []);
 
   const recherche = useMemo(() => ({

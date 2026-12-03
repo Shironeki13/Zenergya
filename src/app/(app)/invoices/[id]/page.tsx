@@ -214,6 +214,14 @@ export default function InvoiceDetailPage() {
             <Badge variant={getBadgeVariant(invoice.status)} className="mt-2 text-xs">
               {translateStatus(invoice.status).toUpperCase()}
             </Badge>
+            {invoice.invoiceNumber && (
+              <p className="mt-2 text-xs text-muted-foreground" title={invoice.comptabilite ? `Exportée par ${invoice.comptabilite.par}` : undefined}>
+                {invoice.comptabilite
+                  ? <>Exportée en comptabilité le {new Date(invoice.comptabilite.exporteLe).toLocaleDateString('fr-FR')} (lot {invoice.comptabilite.lotNumero})</>
+                  : 'Pas encore exportée en comptabilité'}
+                {(invoice.comptabiliteAnnulations?.length ?? 0) > 0 && <><br />{invoice.comptabiliteAnnulations!.length} export(s) annulé(s)</>}
+              </p>
+            )}
           </div>
         </header>
 

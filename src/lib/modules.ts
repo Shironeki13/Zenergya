@@ -44,6 +44,7 @@ export const MODULES_ARBRE: Module[] = [
             { id: 'rfe', label: 'Facturation électronique', routes: ['/billing/rfe'] },
             { id: 'p1', label: 'Régularisation P1', routes: ['/billing/p1'] },
             { id: 'analytique', label: 'Suivi analytique', routes: ['/billing/analytique'] },
+            { id: 'comptabilite', label: 'Export comptable', routes: ['/billing/comptabilite'] },
             { id: 'indices', label: 'Indices', routes: ['/billing/indices'] },
         ],
     },

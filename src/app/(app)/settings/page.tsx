@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Textarea } from '@/components/ui/textarea';
 import type { Company, Agency, Sector, Activity, Schedule, Term, VatRate, Typology, RevisionRule, RevisionRuleType, PaymentTerm, PricingRule, Market, MeterType, WeatherStation, DjuMonthly } from "@/lib/types";
 import { TypologiesSection } from "@/components/settings/typologies-section";
+import { ExportComptableSection } from "@/components/settings/export-comptable-section";
 import {
     updateCompany, deleteCompany,
     updateAgency, deleteAgency,
@@ -2506,6 +2507,9 @@ const WeatherStationsSection = () => {
 
 export default function SettingsPage() {
     const { companies, agencies, activities, typologies, schedules, terms, reloadData } = useData();
+    // Onglet ouvert par l'adresse (/settings?tab=…), par exemple depuis l'export comptable.
+    const [onglet, setOnglet] = useState('companies');
+    useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t) setOnglet(t); }, []);
 
     return (
         <div className="space-y-6">
@@ -2515,7 +2519,7 @@ export default function SettingsPage() {
                     Configurez les entités de votre organisation.
                 </p>
             </div>
-            <Tabs defaultValue="companies" className="w-full">
+            <Tabs value={onglet} onValueChange={setOnglet} className="w-full">
                 <TabsList className="flex-wrap h-auto justify-start">
                     <TabsTrigger value="companies">Sociétés</TabsTrigger>
                     <TabsTrigger value="agencies">Agences</TabsTrigger>
@@ -2531,6 +2535,7 @@ export default function SettingsPage() {
                     <TabsTrigger value="revisions">Révisions</TabsTrigger>
                     <TabsTrigger value="payment_terms">Règlements</TabsTrigger>
                     <TabsTrigger value="weather_stations">Stations météo</TabsTrigger>
+                    <TabsTrigger value="export_comptable">Export comptable</TabsTrigger>
                 </TabsList>
                 <TabsContent value="companies">
                     <CompaniesSection onCompaniesUpdate={() => { reloadData(['companies', 'agencies']); }} />
@@ -2589,6 +2594,9 @@ export default function SettingsPage() {
                 </TabsContent>
                 <TabsContent value="weather_stations">
                     <WeatherStationsSection />
+                </TabsContent>
+                <TabsContent value="export_comptable">
+                    <ExportComptableSection />
                 </TabsContent>
             </Tabs>
         </div>

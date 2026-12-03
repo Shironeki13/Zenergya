@@ -48,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
             { href: '/billing/rfe', label: 'Facturation électronique', icon: Send, keywords: 'chorus rfe pdp' },
             { href: '/billing/p1', label: 'Régularisation P1', icon: Scale, keywords: 'acomptes réel dû décompte prix annuel régulariser' },
             { href: '/billing/analytique', label: 'Suivi analytique', icon: Network, keywords: 'ventes marge code projet axe société agence secteur' },
+            { href: '/billing/comptabilite', label: 'Export comptable', icon: Calculator, keywords: 'comptabilité écritures journal ventes erp sap sage export lot' },
             { href: '/billing/indices', label: 'Indices', icon: TrendingUp, keywords: 'révision prix insee' },
         ],
     },

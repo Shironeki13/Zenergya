@@ -7,7 +7,7 @@
 export const COLLECTIONS_JOURNALISEES = new Set([
     'clients', 'contracts', 'sites', 'services', 'meters', 'tiers', 'users', 'roles',
     'companies', 'agencies', 'sectors', 'activities', 'vatRates', 'paymentTerms', 'terms', 'schedules', 'typologies', 'markets',
-    'revisionRules', 'revisionFormulas', 'pricingRules', 'indices', 'meterTypes',
+    'revisionRules', 'revisionFormulas', 'pricingRules', 'indices', 'meterTypes', 'profilsExportComptable', 'exportsComptables',
 ]);
 
 /** Collections sans marquage créé / modifié (techniques). */

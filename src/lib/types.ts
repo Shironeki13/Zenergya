@@ -740,7 +740,14 @@ export type Invoice = {
     situation?: SituationSnapshot; // Facture de situation : état cumulé après cette situation
     pdf?: ArchivedPdf; // PDF archivé à l'émission (copie conforme)
     einvoicing?: EInvoicingState; // Facturation électronique (RFE)
+    /** Export comptable : lot qui a envoyé la pièce en comptabilité (absent : jamais exportée, ou lot annulé). */
+    comptabilite?: ExportComptablePiece;
+    /** Exports annulés par un administrateur (la pièce a pu repartir dans un autre lot). */
+    comptabiliteAnnulations?: { lotNumero?: string; exporteLe?: string; annuleLe: string; annulePar: string; motif: string }[];
 };
+
+/** Marquage d'une pièce exportée en comptabilité. */
+export type ExportComptablePiece = { lotId: string; lotNumero: string; exporteLe: string; par: string };
 
 /** PDF d'une facture ou d'un avoir, archivé une seule fois dans Cloud Storage puis jamais réécrit. */
 export type ArchivedPdf = {
@@ -776,6 +783,10 @@ export type CreditNote = {
     companyId?: string; // Société émettrice (absente sur les avoirs antérieurs)
     pdf?: ArchivedPdf; // PDF archivé à l'émission (copie conforme)
     einvoicing?: EInvoicingState; // Facturation électronique (RFE)
+    /** Export comptable : lot qui a envoyé la pièce en comptabilité (absent : jamais exportée, ou lot annulé). */
+    comptabilite?: ExportComptablePiece;
+    /** Exports annulés par un administrateur (la pièce a pu repartir dans un autre lot). */
+    comptabiliteAnnulations?: { lotNumero?: string; exporteLe?: string; annuleLe: string; annulePar: string; motif: string }[];
 }
 
 // --- Travaux (Works) Types (Legacy) ---

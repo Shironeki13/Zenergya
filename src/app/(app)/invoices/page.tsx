@@ -93,6 +93,12 @@ export default function InvoicesPage() {
     },
     { id: 'ht', label: 'HT', align: 'right', masquee: true, tri: r => Number(r.subtotal) || 0, exporter: r => r.subtotal, cell: r => eur0(Number(r.subtotal) || 0) },
     { id: 'ttc', label: 'TTC', align: 'right', tri: r => Number(r.total) || 0, exporter: r => r.total, cell: r => <span className="font-medium">{eur0(Number(r.total) || 0)}</span> },
+    {
+      id: 'compta', label: 'Compta', tri: r => r.comptabilite?.exporteLe ?? '', exporter: r => (r.comptabilite ? `${jourIso(r.comptabilite.exporteLe)} (${r.comptabilite.lotNumero})` : ''),
+      cell: r => r.comptabilite
+        ? <span className="text-xs" title={`Lot ${r.comptabilite.lotNumero}, par ${r.comptabilite.par}`}>{new Date(r.comptabilite.exporteLe).toLocaleDateString('fr-FR')}</span>
+        : <span className="text-xs text-muted-foreground">{r.invoiceNumber ? 'à exporter' : '—'}</span>,
+    },
   ], []);
 
   const filtres: FiltreTable<Ligne>[] = useMemo(() => [
@@ -100,6 +106,7 @@ export default function InvoicesPage() {
     { id: 'client', label: 'Client', valeur: r => r.clientName },
     { id: 'payeur', label: 'Payeur', valeur: r => r.payeur || 'Le client' },
     { id: 'mois', label: 'Mois', valeur: r => r.mois, libelle: moisFr },
+    { id: 'compta', label: 'Comptabilité', valeur: r => (!r.invoiceNumber ? 'proforma' : r.comptabilite ? 'exportee' : 'a_exporter'), libelle: v => ({ exportee: 'Exportée', a_exporter: 'À exporter', proforma: 'Proforma' } as Record<string, string>)[v] ?? v },
   ], []);
 
   const recherche = useMemo(() => ({
