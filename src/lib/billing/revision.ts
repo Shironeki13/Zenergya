@@ -212,7 +212,8 @@ export function revisionText(r: RevisionSnapshot): string {
     const coef = r.coefficient.toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 6 });
     const idx = r.indices.map(i => `${i.code} ${i.periods.length > 1 ? `moy. ${i.periods[0]}→${i.periods[i.periods.length - 1]}` : i.periods[0]} : `
         + `${i.value.toLocaleString('fr-FR')} / base ${i.basePeriod} : ${i.base.toLocaleString('fr-FR')}`).join(' ; ');
-    return `révision ${r.rule} du ${r.date.split('-').reverse().join('/')} ×${coef}${idx ? ` (${idx})` : ''}`;
+    // Prix en vigueur sur la période (et non une révision faite par cette facture) : date de la révision, règle, coefficient.
+    return `prix révisé au ${r.date.split('-').reverse().join('/')} (${r.rule}, coefficient ${coef}${idx ? ` : ${idx}` : ''})`;
 }
 
 // --- Présentation en clair (écrans de paramétrage) ---

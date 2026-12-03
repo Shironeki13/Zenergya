@@ -51,7 +51,7 @@ test('coefficient : indices des mois précédant la révision, moyenne, a + b ×
     assert.deepEqual(r.indices.map(i => [i.code, i.periods, i.value]), [['ICHT-E', ['2026-04', '2026-05', '2026-06'], 116], ['FSD2', ['2026-04', '2026-05', '2026-06'], 232]]);
     // 0,15 + 0,85 × (0,6 × 1,16 + 0,4 × 1,16) = 1,136
     assert.equal(r.coefficient, 1.136);
-    assert.match(revisionText(r), /révision P2-AB du 01\/07\/2026 ×1,1360 \(ICHT-E moy\. 2026-04→2026-06 : 116 \/ base 2025-01 : 100/);
+    assert.match(revisionText(r), /prix révisé au 01\/07\/2026 \(P2-AB, coefficient 1,1360 : ICHT-E moy\. 2026-04→2026-06 : 116 \/ base 2025-01 : 100/);
     assert.equal((revisionAt(config({ rule: { ...rule, lagMonths: 3, nbMonths: 1 } }), '2026-07-01', indices, values) as { indices: { periods: string[] }[] }).indices[0].periods[0], '2026-04');
     assert.equal((revisionAt(config({ rule: { ...rule, type: 'PONDERE_SIMPLE', decimals: 2 } }), '2026-07-01', indices, values) as { coefficient: number }).coefficient, 1.16);
     assert.equal((revisionAt(config({ rule: { ...rule, type: 'FIXE' } }), '2026-07-01', indices, []) as { coefficient: number }).coefficient, 1);
@@ -84,7 +84,7 @@ test('facturation : prix de base avant la première révision, coefficient ensui
         // Révision du 01/01/2026 : indices d'oct. à déc. 2025 (moyennes 110 et 220) → 0,15 + 0,85 × 1,10 = 1,085.
         ['2026-01-01', 1000, 1085, 1.085],
     ]);
-    assert.match(due.lines[2].description, /révision P2-AB du 01\/01\/2026 ×1,0850/);
+    assert.match(due.lines[2].description, /prix révisé au 01\/01\/2026 \(P2-AB, coefficient 1,0850/);
 });
 
 test('échéance coupée à la date de révision ; coefficient déjà facturé réutilisé ; indice manquant bloquant', () => {

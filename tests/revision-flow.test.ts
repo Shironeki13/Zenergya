@@ -65,7 +65,7 @@ test('facture : prix de base puis révision au 01/01 imprimée ; coefficient fig
     assert.deepEqual(first.invoice.lineItems.map(l => [l.periodStartDate, l.total, l.revision?.coefficient ?? null]), [
         ['2025-07-01', 1000, null], ['2025-10-01', 1000, null], ['2026-01-01', 1085, 1.085],
     ]);
-    assert.match(first.invoice.lineItems[2].description, /révision P2-REV du 01\/01\/2026 ×1,0850 \(ICHTR moy\. 2025-10→2025-12 : 110/);
+    assert.match(first.invoice.lineItems[2].description, /prix révisé au 01\/01\/2026 \(P2-REV, coefficient 1,0850 : ICHTR moy\. 2025-10→2025-12 : 110/);
     await createInvoice(first.invoice, first.company, { contractId: 'rv-k', billingVersion: first.billingVersion });
 
     // Correction ultérieure d'un indice d'octobre 2025 : la révision du 01/01/2026 déjà facturée ne bouge pas.
