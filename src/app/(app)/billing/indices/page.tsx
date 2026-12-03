@@ -3,6 +3,8 @@
 import { LIBELLE_ORIGINE } from '@/lib/indices/publication';
 import { Badge } from '@/components/ui/badge';
 import { JournalSyncIndices } from '@/components/indices/journal-sync';
+import { RepriseIndiceChamps } from '@/components/indices/reprise-indice';
+import { controlerReprise, libelleSource, repriseDe, type RepriseIndice } from '@/lib/indices/reprise';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useState, useRef } from 'react';
 import { useCollections, useData } from '@/context/data-context';
@@ -63,6 +65,7 @@ export default function IndicesPage() {
     const [indexFormula, setIndexFormula] = useState('');
     const [indexDecimals, setIndexDecimals] = useState(4);
     const [indexDelai, setIndexDelai] = useState('');
+    const [indexReprise, setIndexReprise] = useState<RepriseIndice>({ mode: 'manuelle' });
 
     // Search state
     const [searchTerm, setSearchTerm] = useState('');
@@ -91,6 +94,7 @@ export default function IndicesPage() {
         setIndexFormula('');
         setIndexDecimals(4);
         setIndexDelai('');
+        setIndexReprise({ mode: 'manuelle' });
         setEditingIndex(null);
     };
 
@@ -115,6 +119,8 @@ export default function IndicesPage() {
         setIndexFormula(index.formula || '');
         setIndexDecimals(index.decimals ?? 4);
         setIndexDelai(index.publicationDelayDays !== undefined && index.publicationDelayDays !== null ? String(index.publicationDelayDays) : '');
+        const { dataflow: _d, historique: _h, ...reprise } = repriseDe(index);
+        setIndexReprise(reprise);
         setIsIndexDialogOpen(true);
     };
 
@@ -130,6 +136,12 @@ export default function IndicesPage() {
     };
 
     const handleSaveIndex = async () => {
+        // Reprise automatique : jamais pour un indice calculé (ses valeurs viennent de sa formule).
+        const reprise = indexType === 'calculated' ? { mode: 'manuelle' as const } : controlerReprise(indexReprise, indexType);
+        if (typeof reprise === 'string') {
+            toast({ title: 'Reprise automatique', description: reprise, variant: 'destructive' });
+            return;
+        }
         try {
             const data = {
                 code: indexCode,
@@ -142,6 +154,7 @@ export default function IndicesPage() {
                 decimals: indexDecimals,
                 // Délai habituel de publication (jours après la fin du mois) : vide = inconnu.
                 publicationDelayDays: indexDelai.trim() === '' ? null : Math.max(0, Math.round(Number(indexDelai))),
+                reprise,
             };
 
             if (editingIndex) {
@@ -170,6 +183,8 @@ export default function IndicesPage() {
 
                 comment: valueComment,
                 publicationDate: valuePublicationDate,
+                // Saisie ou correction à l'écran : la synchronisation ne la remplace plus.
+                manuelle: true,
             };
 
             if (editingValue) {
@@ -601,7 +616,7 @@ export default function IndicesPage() {
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
-                                                        <SelectItem value="standard">Standard (Saisie manuelle)</SelectItem>
+                                                        <SelectItem value="standard">Standard (valeurs saisies ou reprises)</SelectItem>
                                                         <SelectItem value="calculated">Calculé (Formule)</SelectItem>
                                                     </SelectContent>
                                                 </Select>
@@ -642,6 +657,10 @@ export default function IndicesPage() {
                                                     </div>
                                                 </div>
                                             )}
+                                            {indexType !== 'calculated' && (
+                                                <RepriseIndiceChamps valeur={indexReprise} onChange={setIndexReprise}
+                                                    historique={!!editingIndex && !editingIndex.reprise && !!repriseDe(editingIndex).historique} />
+                                            )}
                                             <div className="grid grid-cols-4 items-center gap-4">
                                                 <Label htmlFor="desc" className="text-right">Description</Label>
                                                 <Input id="desc" value={indexDescription} onChange={(e) => setIndexDescription(e.target.value)} className="col-span-3" />
@@ -673,7 +692,14 @@ export default function IndicesPage() {
                                     onClick={() => setSelectedIndexId(index.id === selectedIndexId ? null : index.id)}
                                 >
                                     <div>
-                                        <div className="font-medium">{index.code}</div>
+                                        <div className="flex items-center gap-2 font-medium">
+                                            {index.code}
+                                            {index.type === 'calculated'
+                                                ? <Badge variant="outline" className="py-0 text-[10px] font-normal">Calculé</Badge>
+                                                : repriseDe(index).mode === 'auto'
+                                                    ? <Badge variant="outline" className="border-emerald-300 bg-emerald-50 py-0 text-[10px] font-normal text-emerald-800" title={`Reprise automatique : ${libelleSource(repriseDe(index).source)}`} data-reprise-badge="auto">Auto</Badge>
+                                                    : <Badge variant="outline" className="py-0 text-[10px] font-normal text-muted-foreground" data-reprise-badge="manuelle">Manuelle</Badge>}
+                                        </div>
                                         <div className="text-xs text-muted-foreground">{index.label} ({index.unit})</div>
                                     </div>
                                     <div className="flex gap-1">
@@ -920,6 +946,7 @@ export default function IndicesPage() {
                                                 <TableCell>{val.period}</TableCell>
                                                 <TableCell className="font-bold">
                                                     {val.value.toFixed(idx?.decimals ?? 4)} {idx?.unit}
+                                                    {val.manuelle && idx && repriseDe(idx).mode === 'auto' && <Badge variant="outline" className="ml-2 py-0 text-[10px] font-normal" title="Valeur saisie ou corrigée à la main : la synchronisation ne la remplace plus">corrigée</Badge>}
                                                     {val.provisoire && <Badge variant="outline" className="ml-2 border-amber-300 bg-amber-50 py-0 text-[10px] font-normal text-amber-800" title="Valeur provisoire : la source peut encore la réviser">provisoire</Badge>}
                                                 </TableCell>
                                                 <TableCell data-publication={val.period}>

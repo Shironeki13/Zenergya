@@ -1052,6 +1052,8 @@ export type Index = {
     decimals?: number;
     /** Délai habituel de publication (jours après la fin du mois de l'indice) : estime la date de publication des valeurs qui n'en ont pas. */
     publicationDelayDays?: number | null;
+    /** Reprise automatique (source, mode) ; absente : registre historique par code, sinon manuelle (lib/indices/reprise). */
+    reprise?: import('@/lib/indices/reprise').RepriseIndice;
 }
 
 export type IndexValue = {
@@ -1076,6 +1078,8 @@ export type IndexValue = {
     provisoire?: boolean;
     /** Jour de la dernière révision de la valeur par la source. */
     dateRevision?: string;
+    /** Valeur saisie ou corrigée à la main : la synchronisation ne la remplace plus. */
+    manuelle?: boolean;
 }
 
 

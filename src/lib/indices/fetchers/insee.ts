@@ -42,7 +42,7 @@ function inseePeriodToMonth(period: string): string {
 /**
  * `dataflow` : jeu de données BDM de la série (vérifié), pour lire sa date de publication dans le flux RSS de l'INSEE.
  */
-export function createInseeFetcher(code: string, idbank: string, options: { arretee?: boolean; dataflow?: string } = {}): IndexFetcher {
+export function createInseeFetcher(code: string, idbank: string, options: { arretee?: boolean; dataflow?: string; idFamille?: string } = {}): IndexFetcher {
     return {
         code,
         famille: 'statistique',
@@ -69,7 +69,8 @@ export function createInseeFetcher(code: string, idbank: string, options: { arre
             const serie = $('Series, [local-name="Series"]').first();
             const miseAJour = serie.attr('LAST_UPDATE') || serie.attr('last_update') || undefined;
             // Flux RSS : publication du jeu de données (date et heure), retenue si elle tombe le jour de la mise à jour de la série.
-            const rss = options.dataflow ? (await datesRssInsee()).get(options.dataflow) : undefined;
+            const flux = options.idFamille || options.dataflow ? await datesRssInsee() : undefined;
+            const rss = (options.idFamille && flux?.get(options.idFamille)) || (options.dataflow && flux?.get(options.dataflow)) || undefined;
             const rssRetenu = rss && miseAJour && jourParisDe(rss) === miseAJour.slice(0, 10) ? rss : undefined;
 
             // Improved parsing for SDMX XML with namespaces

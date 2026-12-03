@@ -3,22 +3,24 @@ import * as cheerio from 'cheerio';
 /**
  * Flux RSS des mises à jour de la banque de données macroéconomiques de l'INSEE (`bdm.insee.fr/series/sdmx/rss/donnees`) :
  * les jeux de données (« dataflows ») mis à jour au cours des 30 derniers jours, avec leur date de publication
- * (`<pubDate>`, à la minute, en GMT). Le titre de chaque entrée commence par l'identifiant du jeu : « [INDEX-BT-TP-DIV-IM-2010] … ».
- * Une série se rattache à son jeu de données dans le registre (`createInseeFetcher(…, { dataflow })`).
+ * (`<pubDate>`, à la minute, en GMT). Le titre de chaque entrée commence par l'identifiant du jeu : « [INDEX-BT-TP-DIV-IM-2010] … » ;
+ * son lien se termine par le numéro de **famille** de séries sur insee.fr (`…/statistiques/series/103173847`), que donne
+ * aussi la fiche de chaque série (`idFamille`) : c'est ainsi qu'une série se rattache au flux, sans saisie.
  */
 export const URL_RSS_INSEE = 'https://bdm.insee.fr/series/sdmx/rss/donnees';
 
-/** Dernière publication de chaque jeu de données du flux : identifiant → date ISO (UTC). */
+/** Dernière publication de chaque jeu de données du flux : identifiant du jeu et numéro de famille → date ISO (UTC). */
 export function lireRssInsee(xml: string): Map<string, string> {
     const $ = cheerio.load(xml, { xmlMode: true });
     const out = new Map<string, string>();
     $('item').each((_, el) => {
         const titre = $(el).find('title').first().text();
         const id = /^\s*\[([^\]]+)\]/.exec(titre)?.[1]?.trim();
+        const famille = /\/series\/(\d+)\s*$/.exec($(el).find('link').first().text().trim())?.[1];
         const d = new Date($(el).find('pubDate').first().text().trim());
-        if (!id || Number.isNaN(d.getTime())) return;
+        if (Number.isNaN(d.getTime())) return;
         const iso = d.toISOString();
-        if (!out.has(id) || out.get(id)! < iso) out.set(id, iso);
+        for (const k of [id, famille]) if (k && (!out.has(k) || out.get(k)! < iso)) out.set(k, iso);
     });
     return out;
 }

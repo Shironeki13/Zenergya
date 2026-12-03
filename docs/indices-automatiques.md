@@ -14,8 +14,25 @@ de l'application (Facturation › Indices).
 | PEG | cnr.fr | lecture de la page — **bloquée par le site** (403) : saisie ou import en attendant une autre source |
 
 Règle : API officielle d'abord ; lecture de page en dernier recours ; un blocage par le site ne se contourne pas.
-Une source se déclare dans `src/lib/indices/registry.ts` (`famille` : statistique ou prix de marché ; `arretee` : série
-d'une ancienne base, gardée pour l'historique).
+## Paramétrage : quels indices sont repris (`src/lib/indices/reprise.ts`)
+
+Réglé indice par indice dans sa fiche (Facturation › Indices › crayon), bloc **Reprise automatique** :
+- **Manuelle** : valeurs saisies ou importées ; la synchronisation n'y touche pas ;
+- **Automatique** : source = une **série INSEE** (idbank à 9 chiffres, n'importe quelle série de la banque de données)
+  ou une source du **catalogue** (CEE EMMY / C2EMARKET, PEG). Le bouton « Tester » lit la fiche de la série sur
+  insee.fr : titre, famille (qui la rattache au flux RSS des publications, sans autre saisie), dernière valeur et date
+  de publication ; une **série arrêtée** est signalée (case cochée d'office) avec la série qui prend la suite.
+
+Règles :
+- les **indices calculés** (formule) ne sont jamais repris (bloc masqué, refusé à l'enregistrement, ignorés par la
+  synchronisation) ; un indice inactif n'est pas lu ;
+- une valeur saisie ou corrigée à l'écran est marquée `manuelle` (badge « corrigée ») : la source ne la remplace plus ;
+  l'écart est signalé dans le rapport (`protegees`) ;
+- les indices créés avant le paramétrage gardent leur réglage historique (`REPRISE_HISTORIQUE`, par code) tant que leur
+  fiche n'est pas enregistrée ; la liste affiche un badge Auto / Manuelle / Calculé.
+
+Lecteurs construits par `src/services/indices-sources-admin.ts` (`lecteursParametres`) ; la synchronisation ne crée
+plus d'indice : seuls ceux de la collection `indices` en mode automatique sont lus.
 
 Le site emmy.fr n'envoie pas son certificat intermédiaire : il est fourni dans
 `src/lib/indices/fetchers/certificat-intermediaire-digicert.ts` (valable jusqu'en mars 2031) pour que le certificat du

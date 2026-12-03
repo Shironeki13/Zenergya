@@ -1,6 +1,6 @@
 import { adminDb } from '@/lib/firebase-admin';
 import { REGLES, controlerValeurs, retardMois, type Rejet } from '@/lib/indices/controles';
-import { indexFetchers } from '@/lib/indices/registry';
+import { lecteursParametres } from '@/services/indices-sources-admin';
 import type { IndexFetcher } from '@/lib/indices/types';
 import { datePublication } from '@/lib/indices/publication';
 
@@ -20,6 +20,8 @@ export type SourceRapport = {
     statut: 'ok' | 'alerte' | 'erreur';
     recues: number;
     nouvelles: number;
+    /** Valeurs corrigées à la main que la source donne autrement : gardées telles quelles. */
+    protegees?: { period: string; saisie: number; source: number }[];
     /** Valeurs déjà enregistrées dont la date de publication a été complétée (absente, ou précisée par le flux RSS). */
     datesCompletees?: number;
     /** Valeurs déjà enregistrées, révisées par la source. */
@@ -48,18 +50,20 @@ const jourParis = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Euro
 const avecDelai = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`source sans réponse après ${Math.round(ms / 1000)} s`)), ms))]);
 
 export async function synchroniserIndices(options: OptionsSync = {}): Promise<RapportSync> {
-    const fetchers = options.fetchers ?? indexFetchers;
+    // Indices repris automatiquement selon leur fiche (paramétrage) ; jamais les indices calculés.
+    const fetchers = options.fetchers ?? await lecteursParametres();
     const dryRun = options.dryRun === true;
     const aujourdhui = options.aujourdhui ?? jourParis();
     const [indicesSnap, valeursSnap] = await Promise.all([adminDb.collection('indices').get(), adminDb.collection('indexValues').get()]);
     const idParCode = new Map(indicesSnap.docs.map(d => [String(d.get('code')), d.id]));
-    type Connue = { id: string; value: number; publicationDate?: string; publicationOrigine?: string; dateJO?: string };
+    type Connue = { id: string; value: number; publicationDate?: string; publicationOrigine?: string; dateJO?: string; manuelle?: boolean };
     const valeurs = new Map<string, Map<string, Connue>>();   // indice → période → valeur
     for (const d of valeursSnap.docs) {
         const indexId = String(d.get('indexId'));
         if (!valeurs.has(indexId)) valeurs.set(indexId, new Map());
         valeurs.get(indexId)!.set(String(d.get('period')), {
             id: d.id, value: Number(d.get('value')), publicationDate: d.get('publicationDate') ?? undefined, publicationOrigine: d.get('publicationOrigine') ?? undefined, dateJO: d.get('dateJO') ?? undefined,
+            manuelle: d.get('manuelle') === true,
         });
     }
 
@@ -81,7 +85,11 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
             const { acceptees, rejetees } = controlerValeurs(recues.map(r => ({ period: r.period, value: r.value })), [...connues].map(([period, v]) => ({ period, value: v.value })), regles, aujourdhui);
             s.rejetees = rejetees;
             const aCreer = acceptees.filter(v => !connues.has(v.period));
-            const aModifier = acceptees.filter(v => connues.has(v.period) && connues.get(v.period)!.value !== v.value);
+            // Valeur corrigée à la main : la source ne la remplace plus (écart signalé dans le rapport).
+            const ecarts = acceptees.filter(v => connues.has(v.period) && connues.get(v.period)!.value !== v.value);
+            const aModifier = ecarts.filter(v => !connues.get(v.period)!.manuelle);
+            const protegees = ecarts.filter(v => connues.get(v.period)!.manuelle);
+            if (protegees.length) s.protegees = protegees.map(v => ({ period: v.period, saisie: connues.get(v.period)!.value, source: v.value }));
             s.nouvelles = aCreer.length;
             s.modifiees = aModifier.map(v => ({ period: v.period, avant: connues.get(v.period)!.value, apres: v.value }));
             const pubDe = (period: string) => { const r = recueDe.get(period); return datePublication(period, plusRecente, r?.publishedAt, aujourdhui, { origine: r?.origineDate, publieLe: r?.publieLe, dateJO: r?.dateJO }); };
@@ -128,7 +136,7 @@ export async function synchroniserIndices(options: OptionsSync = {}): Promise<Ra
                 for (const d of aDater) lot.update(adminDb.collection('indexValues').doc(d.id), d.maj);
                 await lot.commit();
             }
-            for (const v of acceptees) connues.set(v.period, { ...connues.get(v.period), id: connues.get(v.period)?.id ?? '', value: v.value });
+            for (const v of acceptees) if (!connues.get(v.period)?.manuelle) connues.set(v.period, { ...connues.get(v.period), id: connues.get(v.period)?.id ?? '', value: v.value });
         } catch (e) {
             s.statut = 'erreur';
             s.erreur = e instanceof Error ? e.message : String(e);

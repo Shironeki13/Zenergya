@@ -105,3 +105,27 @@ test('dates INSEE : flux RSS (date et heure) pour la dernière valeur, Journal o
     // Passage suivant : rien à compléter.
     assert.equal((await synchroniserIndices({ aujourdhui: '2026-12-04', fetchers: [insee] })).sources[0].datesCompletees, undefined);
 });
+
+import { lecteursParametres } from '../src/services/indices-sources-admin';
+
+test('paramétrage : seuls les indices en reprise automatique sont lus, jamais les indices calculés ; valeur corrigée à la main protégée', async () => {
+    const ajout = (d: Record<string, unknown>) => adminDb.collection('indices').add({ label: String(d.code), active: true, ...d });
+    await ajout({ code: 'PAR-AUTO', type: 'standard', reprise: { mode: 'auto', source: { type: 'insee', idbank: '001710973', idFamille: '103173847' } } });
+    await ajout({ code: 'PAR-CEE', type: 'standard', reprise: { mode: 'auto', source: { type: 'catalogue', cle: 'CEE-CLASSIQUE-EMMY' } } });
+    await ajout({ code: 'PAR-MAN', type: 'standard', reprise: { mode: 'manuelle' } });
+    await ajout({ code: 'PAR-CALC', type: 'calculated', formula: 'PAR-AUTO * 2', reprise: { mode: 'auto', source: { type: 'insee', idbank: '001710973' } } });
+    await ajout({ code: 'PAR-INACTIF', type: 'standard', active: false, reprise: { mode: 'auto', source: { type: 'insee', idbank: '001710973' } } });
+    await ajout({ code: 'PAR-LIBRE', type: 'standard' });
+    const lus = (await lecteursParametres()).filter(f => f.code.startsWith('PAR-'));
+    assert.deepEqual(lus.map(f => [f.code, f.famille ?? null]).sort(), [['PAR-AUTO', 'statistique'], ['PAR-CEE', 'marche']]);
+
+    // Valeur corrigée à la main : la source donne autre chose, la valeur est gardée et l'écart signalé.
+    const r1 = await synchroniserIndices({ aujourdhui: J, fetchers: [src('SYN-CORR', [['2026-09', 110], ['2026-10', 111]])] });
+    assert.equal(r1.nouvelles, 2);
+    const id = (await adminDb.collection('indices').where('code', '==', 'SYN-CORR').get()).docs[0].id;
+    const sept = (await adminDb.collection('indexValues').where('indexId', '==', id).where('period', '==', '2026-09').get()).docs[0];
+    await sept.ref.update({ value: 110.4, manuelle: true });
+    const r2 = await synchroniserIndices({ aujourdhui: J, fetchers: [src('SYN-CORR', [['2026-09', 110], ['2026-10', 111.2]])] });
+    assert.deepEqual([r2.modifiees, r2.sources[0].protegees], [1, [{ period: '2026-09', saisie: 110.4, source: 110 }]]);
+    assert.deepEqual(await valeursDe('SYN-CORR'), { '2026-09': 110.4, '2026-10': 111.2 });
+});
