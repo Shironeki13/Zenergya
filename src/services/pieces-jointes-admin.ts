@@ -7,6 +7,8 @@ import {
     type AnnexeFacture, type ModePiecesJointes, type PieceFigee, type PieceJointe,
 } from '@/lib/billing/pieces-jointes';
 import { ficheRevision } from '@/lib/billing/fiche-revision';
+import { recapSites, type FactureRecap } from '@/lib/billing/recap-sites';
+import { legalCommitmentAt } from '@/lib/einvoicing';
 import type { ArchivedPdf, Client, Contract, Index, Invoice, RevisionRule } from '@/lib/types';
 
 /**
@@ -77,6 +79,49 @@ const jourIso = (v: unknown) => {
     return d ? d.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
 };
 
+/** Client et société émettrice d'une facture (en-tête des annexes générées). */
+async function entete(inv: Invoice, contrat: Contract | null) {
+    const { getCompany, resolveIssuingCompany } = await import('./firestore-admin');
+    const client = inv.clientId ? ((await adminDb.collection('clients').doc(inv.clientId).get()).data() as Client | undefined) ?? null : null;
+    const societe = (inv.companyId && await getCompany(inv.companyId)) || await resolveIssuingCompany(contrat, client).catch(() => null);
+    return { client, societe };
+}
+
+const versRecap = (id: string, f: Invoice): FactureRecap => ({ id, numero: f.invoiceNumber ?? f.proformaNumber ?? 'aperçu', date: jourIso(f.date), lignes: f.lineItems ?? [], ...(f.taxRate !== undefined && { taxRate: f.taxRate }) });
+
+/**
+ * Récapitulatif par site d'une facture (PDF) : forfaits annuels (prestations), période, révision, HT/TTC ; suivi du
+ * bon de commande (engagement en vigueur à la date de la facture) avec les autres factures émises du contrat.
+ */
+export async function recapSitesPdf(inv: Invoice & { id: string }, contrat: (Contract & { id: string }) | null): Promise<Uint8Array | null> {
+    const lignes = (inv.lineItems ?? []).filter(l => l.total || l.baseAmount);
+    if (!lignes.length) return null;
+    const ids = <T,>(xs: (T | undefined)[]) => [...new Set(xs.filter((x): x is T => !!x))];
+    const lire = async (col: string, xs: string[]) => xs.length ? (await adminDb.getAll(...xs.map(x => adminDb.collection(col).doc(x)))).filter(d => d.exists) : [];
+    const [services, sites] = await Promise.all([lire('services', ids(lignes.map(l => l.serviceId))), lire('sites', ids(lignes.map(l => l.siteId)))]);
+    const annuels = Object.fromEntries(services.filter(d => typeof d.get('price') === 'number').map(d => [d.id, d.get('price') as number]));
+    const nomsSites = Object.fromEntries(sites.map(d => [d.id, { nom: d.get('name') as string, ...((d.get('siteNumber') || d.get('code')) && { numero: (d.get('siteNumber') || d.get('code')) as string }) }]));
+    const date = jourIso(inv.date);
+    const ej = legalCommitmentAt(contrat?.chorus?.legalCommitments, date);
+    let autres: FactureRecap[] = [];
+    if (ej && contrat) {
+        const q = await adminDb.collection('invoices').where('contractId', '==', contrat.id).get();
+        autres = q.docs.map(d => ({ ...(d.data() as Invoice), id: d.id }))
+            .filter(f => f.id !== inv.id && f.invoiceNumber && f.status !== 'proforma' && f.status !== 'cancelled' && !f.cancelledByCreditNoteId)
+            .map(f => versRecap(f.id, f));
+    }
+    const recap = recapSites(versRecap(inv.id, inv), { annuels, sites: nomsSites, ...(ej && { engagement: { numero: ej.number, debut: ej.startDate, ...(ej.endDate && { fin: ej.endDate }) } }), autres });
+    const { client, societe } = await entete(inv, contrat);
+    const { debut, fin } = periode(inv);
+    const siret = (client as { siret?: string } | null)?.siret;
+    const marche = contrat?.chorus?.marketNumber || (client as { marketNumber?: string } | null)?.marketNumber;
+    const { renderRecapSitesPdf } = await import('@/lib/pdf/recap-sites');
+    return renderRecapSitesPdf({
+        societe: societe?.name ?? '', client: inv.clientName || client?.name || '', ...(siret && { siretClient: siret }), ...(marche && { marche }),
+        ...(contrat?.contractNumber && { contrat: contrat.contractNumber }), facture: inv.invoiceNumber ?? inv.proformaNumber ?? 'aperçu', date, debut, fin, recap,
+    });
+}
+
 /** Fiche de révision des prix d'une facture (PDF) ; null si aucune ligne n'est révisée. */
 export async function ficheRevisionPdf(inv: Invoice, contrat: Contract | null): Promise<Uint8Array | null> {
     if (!(inv.lineItems ?? []).some(l => l.revision?.indices.length)) return null;
@@ -86,9 +131,7 @@ export async function ficheRevisionPdf(inv: Invoice, contrat: Contract | null): 
     ]);
     const sections = ficheRevision(inv.lineItems, regles, indices);
     if (!sections.length) return null;
-    const { getCompany, resolveIssuingCompany } = await import('./firestore-admin');
-    const client = inv.clientId ? ((await adminDb.collection('clients').doc(inv.clientId).get()).data() as Client | undefined) ?? null : null;
-    const societe = (inv.companyId && await getCompany(inv.companyId)) || await resolveIssuingCompany(contrat, client).catch(() => null);
+    const { client, societe } = await entete(inv, contrat);
     const { debut, fin } = periode(inv);
     const { renderFicheRevisionPdf } = await import('@/lib/pdf/fiche-revision');
     return renderFicheRevisionPdf({
@@ -98,8 +141,13 @@ export async function ficheRevisionPdf(inv: Invoice, contrat: Contract | null): 
 }
 
 /** Annexes générées d'une facture, selon le contrat. */
-async function annexesGenerees(inv: Invoice, contrat: Contract): Promise<{ nom: string; source: string; octets: Uint8Array }[]> {
+async function annexesGenerees(inv: Invoice & { id: string }, contrat: Contract & { id: string }): Promise<{ nom: string; source: string; octets: Uint8Array }[]> {
     const out: { nom: string; source: string; octets: Uint8Array }[] = [];
+    // Ordre des pièces attendu (Marseille) : récapitulatif par site, puis fiche de révision.
+    if (contrat.annexesGenerees?.recapSites) {
+        const recap = await recapSitesPdf(inv, contrat);
+        if (recap) out.push({ nom: 'Récapitulatif par site.pdf', source: 'recap-sites', octets: recap });
+    }
     if (contrat.annexesGenerees?.revision) {
         const fiche = await ficheRevisionPdf(inv, contrat);
         if (fiche) out.push({ nom: 'Fiche de révision.pdf', source: 'revision', octets: fiche });
@@ -201,15 +249,16 @@ export async function lirePieceFacture(invoiceId: string, n: number | 'fusion'):
     return { buffer: b, filename: `${inv.invoiceNumber}_PJ${n + 1}_${nomSur(p.nom)}` };
 }
 
-/** Fiche de révision d'une facture ou d'un proforma, générée à la demande (consultation, non archivée). */
-export async function ficheRevisionFacture(invoiceId: string): Promise<{ buffer: Buffer; filename: string }> {
+/** Annexe générée d'une facture ou d'un proforma, à la demande (consultation, non archivée). */
+export async function annexeGenereeFacture(invoiceId: string, type: 'revision' | 'recap'): Promise<{ buffer: Buffer; filename: string }> {
     const d = await adminDb.collection('invoices').doc(invoiceId).get();
     if (!d.exists) throw new Error('Facture introuvable.');
     const inv = { ...(d.data() as Invoice), id: d.id };
-    const contrat = inv.contractId ? ((await adminDb.collection('contracts').doc(inv.contractId).get()).data() as Contract | undefined) ?? null : null;
-    const pdf = await ficheRevisionPdf(inv, contrat);
-    if (!pdf) throw new Error('Pas de révision sur cette facture.');
-    return { buffer: Buffer.from(pdf), filename: `${inv.invoiceNumber ?? inv.proformaNumber ?? invoiceId}_fiche_revision.pdf` };
+    const k = inv.contractId ? await adminDb.collection('contracts').doc(inv.contractId).get() : null;
+    const contrat = k?.exists ? { ...(k.data() as Contract), id: k.id } : null;
+    const pdf = type === 'revision' ? await ficheRevisionPdf(inv, contrat) : await recapSitesPdf(inv, contrat);
+    if (!pdf) throw new Error(type === 'revision' ? 'Pas de révision sur cette facture.' : 'Pas de ligne à récapituler sur cette facture.');
+    return { buffer: Buffer.from(pdf), filename: `${inv.invoiceNumber ?? inv.proformaNumber ?? invoiceId}_${type === 'revision' ? 'fiche_revision' : 'recapitulatif_sites'}.pdf` };
 }
 
 export type PiecesApercu = { pieces: { nom: string; taille: number; origine: PieceFigee['origine']; detail: string; site?: string }[]; mode: ModePiecesJointes; alertes: string[] };
@@ -219,8 +268,10 @@ export function piecesApercu(contrat: Contract, f: { date: string; debut?: strin
     const mode = contrat.modePiecesJointes ?? 'separees';
     const retenues = piecesPourFacture(contrat, f);
     const fr = (d?: string) => (d ? d.split('-').reverse().join('/') : '');
-    const generees = contrat.annexesGenerees?.revision
-        ? [{ nom: 'Fiche de révision', taille: 0, origine: 'generee' as const, detail: 'générée à l\'émission si une ligne est révisée' }] : [];
+    const generees = [
+        ...(contrat.annexesGenerees?.recapSites ? [{ nom: 'Récapitulatif par site', taille: 0, origine: 'generee' as const, detail: 'généré à l\'émission' }] : []),
+        ...(contrat.annexesGenerees?.revision ? [{ nom: 'Fiche de révision', taille: 0, origine: 'generee' as const, detail: 'générée à l\'émission si une ligne est révisée' }] : []),
+    ];
     const pieces = retenues.map(r => {
         const a = r.piece as AnnexeFacture;
         const detail = r.origine === 'engagement' ? `engagement ${r.source}` : a.mode === 'periode' ? `du ${fr(a.du) || '…'} au ${fr(a.au) || '…'}` : a.mode === 'prochaine' ? 'cette facture seulement' : 'toutes les factures';

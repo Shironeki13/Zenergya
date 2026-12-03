@@ -28,6 +28,15 @@ Les valeurs sont celles figées sur les lignes à l'émission (`lineItem.revisio
 la règle (paramétrage). Consultable à la demande sur la fiche facture (bouton « Fiche de révision », proformas compris) :
 `/api/documents/invoices/{id}/pieces?fiche=revision`. Code : `lib/billing/fiche-revision.ts`, `lib/pdf/fiche-revision.tsx`.
 
+Option **récapitulatif par site** (jointe avant la fiche de révision, comme l'attend la Ville de Marseille) : par site
+(n° de site = numéro libre du site, sinon son code) et par activité, forfait annuel HT de base (prix annuel de la
+prestation ; à défaut extrapolé de la période, signalé par *), montant de la période au prix de base, forfait annuel
+révisé, impact de la révision, total révisé HT et TTC de la période. Si un engagement juridique couvre la date de la
+facture : montant HT et TTC du bon de commande (forfait révisé × mois / 12), TTC de chaque facture émise sur la période
+du bon de commande (au-delà de 4 : les précédentes regroupées) et reste à facturer. En-tête : SIRET du client, marché,
+contrat, engagement. À la demande : bouton « Récap. par site » de la fiche facture, `…/pieces?fiche=recap`.
+Code : `lib/billing/recap-sites.ts`, `lib/pdf/recap-sites.tsx`.
+
 ## Transmission
 
 Réglage du contrat :
@@ -50,5 +59,4 @@ L'aperçu de la page Facturation liste les pièces qui seront jointes, avec les 
 
 ## Suite prévue
 
-- Annexe générée : récapitulatif par site.
 - Engagement, commande et imputation budgétaire par site ; révision « indices connus N mois avant ».

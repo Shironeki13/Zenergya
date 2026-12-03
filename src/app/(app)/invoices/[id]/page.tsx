@@ -187,6 +187,11 @@ export default function InvoiceDetailPage() {
               <a href={`/api/documents/invoices/${invoice.id}/annexe?format=xlsx`}><FileSpreadsheet className="h-4 w-4 mr-2" />Annexe (tableur)</a>
             </Button>
           </>)}
+          {(invoice.lineItems?.length ?? 0) > 0 && (
+            <Button variant="outline" size="sm" asChild title="Récapitulatif par site et suivi du bon de commande, générés à partir de la facture">
+              <a href={`/api/documents/invoices/${invoice.id}/pieces?fiche=recap`} target="_blank" rel="noopener noreferrer"><FileDown className="h-4 w-4 mr-2" />Récap. par site</a>
+            </Button>
+          )}
           {invoice.lineItems?.some(l => l.revision?.indices.length) && (
             <Button variant="outline" size="sm" asChild title="Fiche de révision des prix, générée à partir des révisions de la facture">
               <a href={`/api/documents/invoices/${invoice.id}/pieces?fiche=revision`} target="_blank" rel="noopener noreferrer"><FileDown className="h-4 w-4 mr-2" />Fiche de révision</a>

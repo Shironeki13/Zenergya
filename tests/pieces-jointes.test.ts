@@ -68,3 +68,25 @@ test('fiche de révision : formule, indices, coefficient brut et arrondi, lignes
     // Règle absente du paramétrage : pas de coefficient recalculé, le coefficient figé reste affiché.
     assert.equal(ficheRevision([ligne('A', 1)], [], indices)[0].brut, null);
 });
+
+import { moisDe, recapSites } from '../src/lib/billing/recap-sites';
+
+test('récapitulatif par site : chiffres de la facture de Marseille (police municipale, T1 2026)', () => {
+    const revision = { date: '2025-10-01', coefficient: 1.057, rule: 'R', indices: [] };
+    const ligne = (total: number, base: number, debut: string, fin: string): InvoiceLineItem => ({ description: 'P2', quantity: 1, unitPrice: total, total, activityCode: 'P2', siteId: 'police', serviceId: 'svc-police', vatRate: 20, baseAmount: base, periodStartDate: debut, periodEndDate: fin, revision });
+    const t1 = { id: 'f1', numero: 'FA-641936', date: '2026-04-02', lignes: [ligne(2062.43, 1951.21, '2026-01-01', '2026-03-31')] };
+    const r = recapSites(t1, { annuels: { 'svc-police': 7804.85 }, sites: { police: { nom: 'POLICE MUNICIPALE', numero: '506293' } }, engagement: { numero: '645290', debut: '2026-01-01', fin: '2026-09-30' } });
+    const [l] = r.lignes;
+    assert.deepEqual([l.numeroSite, l.annuelBase, l.periodeBase, l.annuelRevise, l.impact, l.periodeHT, l.periodeTTC], ['506293', 7804.85, 1951.21, 8249.73, 111.22, 2062.43, 2474.92]);
+    assert.deepEqual([r.engagement!.mois, l.engagementHT, l.engagementTTC, l.factureTTC!.f1, l.resteTTC], [9, 6187.3, 7424.76, 2474.92, 4949.84]);
+    // T2 : la facture T1 apparaît dans le suivi du bon de commande ; une facture hors engagement non.
+    const t2 = { id: 'f2', numero: 'FA-2', date: '2026-07-02', lignes: [ligne(2062.43, 1951.21, '2026-04-01', '2026-06-30')] };
+    const avant = { id: 'f0', numero: 'FA-0', date: '2026-01-05', lignes: [ligne(2000, 2000, '2025-10-01', '2025-12-31')] };
+    const r2 = recapSites(t2, { annuels: { 'svc-police': 7804.85 }, engagement: { numero: '645290', debut: '2026-01-01', fin: '2026-09-30' }, autres: [t1, avant] });
+    assert.deepEqual(r2.factures.map(f => f.numero), ['FA-641936', 'FA-2']);
+    assert.equal(r2.lignes[0].resteTTC, 2474.92);
+    // Prestation sans prix annuel connu : forfait extrapolé de la période (trimestre × 4), signalé.
+    const r3 = recapSites(t1);
+    assert.deepEqual([r3.lignes[0].annuelBase, r3.lignes[0].annuelEstime, r3.engagement], [7804.84, true, undefined]);
+    assert.deepEqual([moisDe('2026-01-01', '2026-03-31'), moisDe('2025-10-01', '2026-09-30'), moisDe('2026-01-15', '2026-02-14')], [3, 12, 1]);
+});

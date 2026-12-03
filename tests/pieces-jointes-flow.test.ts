@@ -80,7 +80,8 @@ test('mode fusionné : PDF complet (facture puis pièces) ; proforma ignoré ; p
 });
 
 test('fiche de révision générée : jointe en premier si une ligne est révisée, et à la demande', async () => {
-    const { ficheRevisionFacture } = await import('../src/services/pieces-jointes-admin');
+    const { annexeGenereeFacture } = await import('../src/services/pieces-jointes-admin');
+    const ficheRevisionFacture = (id: string) => annexeGenereeFacture(id, 'revision');
     await adminDb.collection('revisionRules').doc('pj-r').set({ code: 'PJ-R', name: 'Règle PJ', type: 'PONDERE_A_B', paramA: 0.15, paramB: 1, nbMonths: 1, decimals: 3, rounding: 'up', indices: [{ indexId: 'pj-ims', coefficient: 0.85 }] });
     await adminDb.collection('indices').doc('pj-ims').set({ code: 'PJ-IMS', label: 'IMS', unit: '', active: true });
     await adminDb.collection('contracts').doc('pj-k3').set({ clientId: 'pj-c', contractNumber: 'CTR-PJ-3', annexesGenerees: { revision: true } });
@@ -96,4 +97,18 @@ test('fiche de révision générée : jointe en premier si une ligne est révis�
     await facture('pj-f6', 'pj-k3', { lineItems: [{ description: 'P2', quantity: 1, unitPrice: 10, total: 10, activityCode: 'P2' }] });
     assert.deepEqual(await joindrePieces('pj-f6'), []);
     await assert.rejects(ficheRevisionFacture('pj-f6'), /Pas de révision/);
+});
+
+test('récapitulatif par site : joint avant la fiche de révision ; suivi du bon de commande ; à la demande', async () => {
+    const { annexeGenereeFacture } = await import('../src/services/pieces-jointes-admin');
+    await adminDb.collection('sites').doc('pj-s1').set({ name: 'POLICE MUNICIPALE', siteNumber: '506293', contractId: 'pj-k4' });
+    await adminDb.collection('services').doc('pj-svc1').set({ siteId: 'pj-s1', contractId: 'pj-k4', activityId: 'p2', price: 7804.85 });
+    await adminDb.collection('contracts').doc('pj-k4').set({ clientId: 'pj-c', contractNumber: 'CTR-PJ-4', annexesGenerees: { recapSites: true, revision: true },
+        chorus: { framework: 'A1', marketNumber: '2023-10357', legalCommitments: [{ number: '645290', startDate: '2026-01-01', endDate: '2026-09-30' }] } });
+    const revision = { date: '2025-10-01', coefficient: 1.057, rule: 'PJ-R', indices: [{ code: 'PJ-IMS', periods: ['2025-06'], value: 105, base: 100, basePeriod: '2024-06' }] };
+    await facture('pj-f7', 'pj-k4', { companyId: 'pj-co', clientName: 'Ville', lineItems: [{ description: 'P2', quantity: 1, unitPrice: 2062.43, total: 2062.43, activityCode: 'P2', siteId: 'pj-s1', serviceId: 'pj-svc1', vatRate: 20, baseAmount: 1951.21, periodStartDate: '2026-01-01', periodEndDate: '2026-03-31', revision }] });
+    const figees = await joindrePieces('pj-f7');
+    assert.deepEqual(figees.map(p => `${p.origine}:${p.source}`), ['generee:recap-sites', 'generee:revision']);
+    assert.equal(figees[0].path, 'archives/pj-co/invoices/2026/pj-f7_PJ1_Recapitulatif_par_site.pdf');
+    assert.ok((await annexeGenereeFacture('pj-f7', 'recap')).buffer.length > 1000);
 });

@@ -83,20 +83,21 @@ export function PiecesJointesFacturesCard({ contract, sites, onSaved }: {
     const [mode, setMode] = useState<ModePiecesJointes>(contract.modePiecesJointes ?? 'separees');
     const [annexes, setAnnexes] = useState<AnnexeFacture[]>(contract.annexesFacture ?? []);
     const [fiche, setFiche] = useState(!!contract.annexesGenerees?.revision);
+    const [recap, setRecap] = useState(!!contract.annexesGenerees?.recapSites);
     const [enCours, setEnCours] = useState(false);
     useEffect(() => {
-        setMode(contract.modePiecesJointes ?? 'separees'); setAnnexes(contract.annexesFacture ?? []); setFiche(!!contract.annexesGenerees?.revision);
+        setMode(contract.modePiecesJointes ?? 'separees'); setAnnexes(contract.annexesFacture ?? []); setFiche(!!contract.annexesGenerees?.revision); setRecap(!!contract.annexesGenerees?.recapSites);
     }, [contract.modePiecesJointes, contract.annexesFacture, contract.annexesGenerees]);
 
     const maj = (i: number, patch: Partial<AnnexeFacture>) => setAnnexes(l => l.map((a, j) => (j === i ? { ...a, ...patch } : a)));
-    const initial = JSON.stringify({ m: contract.modePiecesJointes ?? 'separees', a: (contract.annexesFacture ?? []).map(propre), f: !!contract.annexesGenerees?.revision });
-    const dirty = JSON.stringify({ m: mode, a: annexes.map(propre), f: fiche }) !== initial;
+    const initial = JSON.stringify({ m: contract.modePiecesJointes ?? 'separees', a: (contract.annexesFacture ?? []).map(propre), f: !!contract.annexesGenerees?.revision, r: !!contract.annexesGenerees?.recapSites });
+    const dirty = JSON.stringify({ m: mode, a: annexes.map(propre), f: fiche, r: recap }) !== initial;
     const periodeInvalide = annexes.some(a => a.mode === 'periode' && a.du && a.au && a.au < a.du);
 
     const enregistrer = async () => {
         setEnCours(true);
         try {
-            await updateContract(contract.id, { modePiecesJointes: mode, annexesFacture: annexes.map(propre), annexesGenerees: { ...contract.annexesGenerees, revision: fiche } });
+            await updateContract(contract.id, { modePiecesJointes: mode, annexesFacture: annexes.map(propre), annexesGenerees: { ...contract.annexesGenerees, revision: fiche, recapSites: recap } });
             toast({ title: 'Enregistré', description: 'Pièces jointes aux factures mises à jour.' });
             onSaved();
         } catch (e) {
@@ -129,6 +130,10 @@ export function PiecesJointesFacturesCard({ contract, sites, onSaved }: {
 
                 <div className="space-y-1">
                     <Label>Annexes générées à l'émission</Label>
+                    <label className="flex cursor-pointer items-start gap-2 text-sm">
+                        <Checkbox className="mt-0.5" checked={recap} onCheckedChange={v => setRecap(v === true)} />
+                        <span>Récapitulatif par site<span className="block text-xs text-muted-foreground">Par site et activité : forfait annuel de base et révisé, impact de la révision, HT et TTC de la période ; suivi du bon de commande en vigueur (montant, facturé par facture, reste).</span></span>
+                    </label>
                     <label className="flex cursor-pointer items-start gap-2 text-sm">
                         <Checkbox className="mt-0.5" checked={fiche} onCheckedChange={v => setFiche(v === true)} />
                         <span>Fiche de révision des prix<span className="block text-xs text-muted-foreground">Formule, indices de base et retenus, calcul du coefficient, prix de base et révisés des lignes. Jointe aux factures dont une ligne est révisée.</span></span>
