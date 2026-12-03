@@ -229,7 +229,7 @@ export function formuleEnClair(rule: Pick<RevisionRule, 'type' | 'paramA' | 'par
         return `${ri.coefficient === 1 ? '' : `${nb(ri.coefficient)} × `}${c} / ${c}₀`;
     });
     const somme = termes.length > 1 ? `(${termes.join(' + ')})` : termes[0] ?? '?';
-    if (rule.type === 'PONDERE_A_B') return `Prix = Prix₀ × (${nb(rule.paramA ?? 0)} + ${nb(rule.paramB ?? 1)} × ${somme})`;
+    if (rule.type === 'PONDERE_A_B') return `Prix = Prix₀ × (${nb(rule.paramA ?? 0)} + ${(rule.paramB ?? 1) === 1 ? (termes.length > 1 ? somme.slice(1, -1) : somme) : `${nb(rule.paramB!)} × ${somme}`})`;
     return `Prix = Prix₀ × ${termes.length > 1 ? somme : `(${somme})`}`;
 }
 

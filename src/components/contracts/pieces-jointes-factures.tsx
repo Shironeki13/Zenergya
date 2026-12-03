@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -81,18 +82,21 @@ export function PiecesJointesFacturesCard({ contract, sites, onSaved }: {
     const { toast } = useToast();
     const [mode, setMode] = useState<ModePiecesJointes>(contract.modePiecesJointes ?? 'separees');
     const [annexes, setAnnexes] = useState<AnnexeFacture[]>(contract.annexesFacture ?? []);
+    const [fiche, setFiche] = useState(!!contract.annexesGenerees?.revision);
     const [enCours, setEnCours] = useState(false);
-    useEffect(() => { setMode(contract.modePiecesJointes ?? 'separees'); setAnnexes(contract.annexesFacture ?? []); }, [contract.modePiecesJointes, contract.annexesFacture]);
+    useEffect(() => {
+        setMode(contract.modePiecesJointes ?? 'separees'); setAnnexes(contract.annexesFacture ?? []); setFiche(!!contract.annexesGenerees?.revision);
+    }, [contract.modePiecesJointes, contract.annexesFacture, contract.annexesGenerees]);
 
     const maj = (i: number, patch: Partial<AnnexeFacture>) => setAnnexes(l => l.map((a, j) => (j === i ? { ...a, ...patch } : a)));
-    const initial = JSON.stringify({ m: contract.modePiecesJointes ?? 'separees', a: (contract.annexesFacture ?? []).map(propre) });
-    const dirty = JSON.stringify({ m: mode, a: annexes.map(propre) }) !== initial;
+    const initial = JSON.stringify({ m: contract.modePiecesJointes ?? 'separees', a: (contract.annexesFacture ?? []).map(propre), f: !!contract.annexesGenerees?.revision });
+    const dirty = JSON.stringify({ m: mode, a: annexes.map(propre), f: fiche }) !== initial;
     const periodeInvalide = annexes.some(a => a.mode === 'periode' && a.du && a.au && a.au < a.du);
 
     const enregistrer = async () => {
         setEnCours(true);
         try {
-            await updateContract(contract.id, { modePiecesJointes: mode, annexesFacture: annexes.map(propre) });
+            await updateContract(contract.id, { modePiecesJointes: mode, annexesFacture: annexes.map(propre), annexesGenerees: { ...contract.annexesGenerees, revision: fiche } });
             toast({ title: 'Enregistré', description: 'Pièces jointes aux factures mises à jour.' });
             onSaved();
         } catch (e) {
@@ -123,9 +127,17 @@ export function PiecesJointesFacturesCard({ contract, sites, onSaved }: {
                     </Select>
                 </div>
 
+                <div className="space-y-1">
+                    <Label>Annexes générées à l'émission</Label>
+                    <label className="flex cursor-pointer items-start gap-2 text-sm">
+                        <Checkbox className="mt-0.5" checked={fiche} onCheckedChange={v => setFiche(v === true)} />
+                        <span>Fiche de révision des prix<span className="block text-xs text-muted-foreground">Formule, indices de base et retenus, calcul du coefficient, prix de base et révisés des lignes. Jointe aux factures dont une ligne est révisée.</span></span>
+                    </label>
+                </div>
+
                 <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                        <Label>Annexes</Label>
+                        <Label>Annexes déposées</Label>
                         <BoutonDepotPiece contractId={contract.id} libelle="Ajouter une annexe" onDepose={p => setAnnexes(l => [...l, { ...p, mode: 'toujours' }])} />
                     </div>
                     {annexes.length === 0 && <p className="text-sm text-muted-foreground">Aucune annexe.</p>}

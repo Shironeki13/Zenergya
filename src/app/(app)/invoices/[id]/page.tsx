@@ -187,6 +187,11 @@ export default function InvoiceDetailPage() {
               <a href={`/api/documents/invoices/${invoice.id}/annexe?format=xlsx`}><FileSpreadsheet className="h-4 w-4 mr-2" />Annexe (tableur)</a>
             </Button>
           </>)}
+          {invoice.lineItems?.some(l => l.revision?.indices.length) && (
+            <Button variant="outline" size="sm" asChild title="Fiche de révision des prix, générée à partir des révisions de la facture">
+              <a href={`/api/documents/invoices/${invoice.id}/pieces?fiche=revision`} target="_blank" rel="noopener noreferrer"><FileDown className="h-4 w-4 mr-2" />Fiche de révision</a>
+            </Button>
+          )}
           {invoice.status !== 'proforma' && invoice.status !== 'cancelled' && !invoice.cancelledByCreditNoteId && invoice.invoiceNumber && (
             <Button variant="outline" size="sm" onClick={() => setAvoirOuvert(true)}>
               <MinusCircle className="h-4 w-4 mr-2" />

@@ -373,6 +373,8 @@ export type Contract = {
     annexesFacture?: import('@/lib/billing/pieces-jointes').AnnexeFacture[];
     /** Transmission des pièces jointes : séparées de la facture (défaut) ou fusionnées en un seul PDF. */
     modePiecesJointes?: import('@/lib/billing/pieces-jointes').ModePiecesJointes;
+    /** Annexes générées à l'émission et jointes à la facture (fiche de révision des prix). */
+    annexesGenerees?: { revision?: boolean };
     clientName: string; // Denormalized for easy display
     siteIds: string[];
     startDate: string; // ISO String date

@@ -18,6 +18,16 @@ fiche de révision, récapitulatif par bâtiment. Le PDF d'une facture émise n'
 - Taille : **4 Mo par pièce visés** pour les flux (alerte au dépôt et dans l'aperçu), **10 Mo refusés** (limite Chorus Pro).
 - Stockage : `contracts/{contrat}/pieces-factures/` ; dépôt et consultation par `/api/pieces-factures` (session et périmètre).
 
+## Annexes générées
+
+Option du contrat (carte « Pièces jointes aux factures ») : **fiche de révision des prix**, générée à l'émission et
+jointe en premier (après la facture) quand une ligne est révisée. Elle reprend, par révision appliquée (règle, date,
+coefficient) : la formule, le choix des indices, chaque indice (valeur de base et valeur retenue, avec leurs mois,
+rapport), le calcul du coefficient avant et après arrondi, puis les lignes concernées (prix de base, prix révisé, impact).
+Les valeurs sont celles figées sur les lignes à l'émission (`lineItem.revision`) ; la formule et l'arrondi viennent de
+la règle (paramétrage). Consultable à la demande sur la fiche facture (bouton « Fiche de révision », proformas compris) :
+`/api/documents/invoices/{id}/pieces?fiche=revision`. Code : `lib/billing/fiche-revision.ts`, `lib/pdf/fiche-revision.tsx`.
+
 ## Transmission
 
 Réglage du contrat :
@@ -40,5 +50,5 @@ L'aperçu de la page Facturation liste les pièces qui seront jointes, avec les 
 
 ## Suite prévue
 
-- Annexes générées : fiche de révision, récapitulatif par site.
+- Annexe générée : récapitulatif par site.
 - Engagement, commande et imputation budgétaire par site ; révision « indices connus N mois avant ».

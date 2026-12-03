@@ -78,3 +78,22 @@ test('mode fusionné : PDF complet (facture puis pièces) ; proforma ignoré ; p
     await facture('pj-f4', 'pj-k1');
     await assert.rejects(joindrePieces('pj-f4'), /modifiée depuis son dépôt/);
 });
+
+test('fiche de révision générée : jointe en premier si une ligne est révisée, et à la demande', async () => {
+    const { ficheRevisionFacture } = await import('../src/services/pieces-jointes-admin');
+    await adminDb.collection('revisionRules').doc('pj-r').set({ code: 'PJ-R', name: 'Règle PJ', type: 'PONDERE_A_B', paramA: 0.15, paramB: 1, nbMonths: 1, decimals: 3, rounding: 'up', indices: [{ indexId: 'pj-ims', coefficient: 0.85 }] });
+    await adminDb.collection('indices').doc('pj-ims').set({ code: 'PJ-IMS', label: 'IMS', unit: '', active: true });
+    await adminDb.collection('contracts').doc('pj-k3').set({ clientId: 'pj-c', contractNumber: 'CTR-PJ-3', annexesGenerees: { revision: true } });
+    const revision = { date: '2026-01-01', coefficient: 1.043, rule: 'PJ-R', indices: [{ code: 'PJ-IMS', periods: ['2025-12'], value: 105, base: 100, basePeriod: '2024-12' }] };
+    await adminDb.collection('companies').doc('pj-co').set({ name: 'Société PJ', code: 'PJ' });
+    await facture('pj-f5', 'pj-k3', { clientName: 'Ville', companyId: 'pj-co', lineItems: [{ description: 'P2', quantity: 1, unitPrice: 1043, total: 1043, activityCode: 'P2', baseAmount: 1000, revision }] });
+    const [fiche] = await joindrePieces('pj-f5');
+    assert.deepEqual([fiche.origine, fiche.nom, fiche.path], ['generee', 'Fiche de révision.pdf', 'archives/pj-co/invoices/2026/pj-f5_PJ1_Fiche_de_revision.pdf']);
+    assert.equal(fiche.pages, 1);
+    assert.equal((await lirePieceFacture('pj-f5', 0)).buffer.length, fiche.taille);
+    assert.ok((await ficheRevisionFacture('pj-f5')).buffer.length > 1000);
+    // Sans ligne révisée : rien de généré.
+    await facture('pj-f6', 'pj-k3', { lineItems: [{ description: 'P2', quantity: 1, unitPrice: 10, total: 10, activityCode: 'P2' }] });
+    assert.deepEqual(await joindrePieces('pj-f6'), []);
+    await assert.rejects(ficheRevisionFacture('pj-f6'), /Pas de révision/);
+});

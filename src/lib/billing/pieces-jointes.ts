@@ -41,13 +41,13 @@ export type AnnexeFacture = PieceJointe & {
     utiliseePar?: { factureId: string; numero: string; le: string };
 };
 
-export type OriginePiece = 'engagement' | 'contrat' | 'ponctuelle';
+export type OriginePiece = 'generee' | 'engagement' | 'contrat' | 'ponctuelle';
 /** Pièce figée sur une facture émise. */
 export type PieceFigee = { nom: string; path: string; taille: number; sha256: string; origine: OriginePiece; source: string; pages?: number };
 
 export type ModePiecesJointes = 'separees' | 'fusionnees';
 
-export const LIBELLE_ORIGINE: Record<OriginePiece, string> = { engagement: 'Bon de commande', contrat: 'Annexe du contrat', ponctuelle: 'Pièce de cette facture' };
+export const LIBELLE_ORIGINE: Record<OriginePiece, string> = { generee: 'Annexe générée', engagement: 'Bon de commande', contrat: 'Annexe du contrat', ponctuelle: 'Pièce de cette facture' };
 export const LIBELLE_MODE: Record<ModeAnnexe, string> = { toujours: 'Toutes les factures', periode: 'Factures de la période', prochaine: 'Prochaine facture seulement' };
 
 /** Engagement juridique en vigueur à une date : même règle que l'adressage Chorus (lib/einvoicing). */

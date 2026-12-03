@@ -446,7 +446,7 @@ function Facturation() {
                                     {apercu.pieces.pieces.map(p => (
                                         <li key={`${p.origine}|${p.nom}|${p.site ?? ''}`} className="flex flex-wrap items-center gap-x-2">
                                             <Paperclip className="h-3.5 w-3.5 text-muted-foreground" /><span className="font-medium">{p.nom}</span>
-                                            <span className="text-xs text-muted-foreground">{LIBELLE_ORIGINE[p.origine]} — {p.detail}{p.site ? ` — ${p.site}` : ''} — {mo(p.taille)}</span>
+                                            <span className="text-xs text-muted-foreground">{LIBELLE_ORIGINE[p.origine]} — {p.detail}{p.site ? ` — ${p.site}` : ''}{p.taille ? ` — ${mo(p.taille)}` : ''}</span>
                                         </li>
                                     ))}
                                 </ul>
