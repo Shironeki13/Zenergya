@@ -195,8 +195,9 @@ export default function IndicesPage() {
                 toast({ title: "Valeur ajoutée", description: "La nouvelle valeur a été enregistrée." });
             }
             await reloadData(['indexValues']);
+            // resetValueForm rouvre le dialogue (bouton « Ajouter ») : ici, on le ferme seulement.
             setIsValueDialogOpen(false);
-            resetValueForm();
+            setEditingValue(null);
         } catch (error: any) {
             console.error(error);
             toast({ title: "Erreur", description: error.message || "Une erreur est survenue.", variant: "destructive" });
