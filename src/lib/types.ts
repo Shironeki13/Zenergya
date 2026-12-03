@@ -114,6 +114,8 @@ export type ChorusLegalCommitment = {
     startDate: string;  // YYYY-MM-DD
     endDate?: string;   // YYYY-MM-DD, incluse ; vide = sans fin
     comment?: string;
+    /** Bon de commande (PDF) : joint à chaque facture datée dans la période de l'engagement. */
+    piece?: import('@/lib/billing/pieces-jointes').PieceJointe;
 };
 
 /** Paramètres Chorus Pro propres à un contrat (prioritaires sur ceux du client). */
@@ -367,6 +369,10 @@ export type Contract = {
     billingManagerId?: string | null; // Responsable facturation (utilisateur ADV) : portefeuille du pilotage
     einvoicingAddress?: string; // Adresse électronique de facturation propre au contrat (prioritaire sur celle du client)
     chorus?: ContractChorusSettings; // Chorus Pro : cadre de facturation, valideur, code service, engagements
+    /** Annexes jointes aux factures (toutes, d'une période, ou la prochaine seulement) ; voir lib/billing/pieces-jointes. */
+    annexesFacture?: import('@/lib/billing/pieces-jointes').AnnexeFacture[];
+    /** Transmission des pièces jointes : séparées de la facture (défaut) ou fusionnées en un seul PDF. */
+    modePiecesJointes?: import('@/lib/billing/pieces-jointes').ModePiecesJointes;
     clientName: string; // Denormalized for easy display
     siteIds: string[];
     startDate: string; // ISO String date
@@ -740,6 +746,10 @@ export type Invoice = {
     situation?: SituationSnapshot; // Facture de situation : état cumulé après cette situation
     pdf?: ArchivedPdf; // PDF archivé à l'émission (copie conforme)
     einvoicing?: EInvoicingState; // Facturation électronique (RFE)
+    /** Pièces jointes figées à l'émission (bon de commande, annexes), copiées à côté du PDF archivé. */
+    piecesJointes?: import('@/lib/billing/pieces-jointes').PieceFigee[];
+    /** Mode « fusionné » : facture et pièces en un seul PDF, archivé. */
+    pdfFusionne?: ArchivedPdf;
     /** Export comptable : lot qui a envoyé la pièce en comptabilité (absent : jamais exportée, ou lot annulé). */
     comptabilite?: ExportComptablePiece;
     /** Exports annulés par un administrateur (la pièce a pu repartir dans un autre lot). */

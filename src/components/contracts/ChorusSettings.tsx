@@ -9,6 +9,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { updateContract } from '@/services/firestore';
 import { CHORUS_FRAMEWORK_INFO, chorusNeedsValidator, type EInvoicingResolution } from '@/lib/einvoicing';
+import { BoutonDepotPiece, LienPiece } from '@/components/contracts/pieces-jointes-factures';
 import { CHORUS_FRAMEWORKS, type ChorusFramework, type ChorusLegalCommitment, type Contract, type ContractChorusSettings } from '@/lib/types';
 
 type Draft = {
@@ -45,6 +46,7 @@ export function toChorusSettings(d: Draft): ContractChorusSettings {
             startDate: c.startDate,
             ...(c.endDate && { endDate: c.endDate }),
             ...(c.comment?.trim() && { comment: c.comment.trim() }),
+            ...(c.piece && { piece: c.piece }),
         }))
         .sort((a, b) => a.startDate.localeCompare(b.startDate));
     if (commitments.length) s.legalCommitments = commitments;
@@ -158,7 +160,8 @@ export function ContractChorusPanel({ contract, resolution, onSaved, onDraftChan
                     <p className="text-sm text-muted-foreground">Aucun : le numéro d'engagement de la fiche client est utilisé.</p>
                 )}
                 {draft.legalCommitments.map((c, i) => (
-                    <div key={i} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_9rem_9rem_1fr_auto] items-center">
+                    <div key={i} className="space-y-1">
+                    <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_9rem_9rem_1fr_auto_auto] items-center">
                         <Input aria-label="Numéro d'engagement" placeholder="N° d'engagement" value={c.number}
                             onChange={e => updateCommitment(i, { number: e.target.value })} />
                         <Input aria-label="Début" type="date" value={c.startDate}
@@ -167,10 +170,21 @@ export function ContractChorusPanel({ contract, resolution, onSaved, onDraftChan
                             onChange={e => updateCommitment(i, { endDate: e.target.value || undefined })} />
                         <Input aria-label="Commentaire" placeholder="Commentaire" value={c.comment ?? ''}
                             onChange={e => updateCommitment(i, { comment: e.target.value })} />
+                        <BoutonDepotPiece contractId={contract.id} taille="icon"
+                            libelle={c.piece ? 'Remplacer le bon de commande' : 'Déposer le bon de commande (joint aux factures de la période)'}
+                            onDepose={p => updateCommitment(i, { piece: p })} />
                         <Button type="button" variant="ghost" size="icon" aria-label="Supprimer l'engagement"
                             onClick={() => update({ legalCommitments: draft.legalCommitments.filter((_, j) => j !== i) })}>
                             <Trash2 className="h-4 w-4" />
                         </Button>
+                    </div>
+                    {c.piece && (
+                        <div className="flex items-center gap-2 pl-1 text-sm">
+                            <span className="text-muted-foreground">Bon de commande :</span>
+                            <LienPiece contractId={contract.id} piece={c.piece} />
+                            <Button type="button" variant="ghost" size="sm" className="h-6 px-2" onClick={() => updateCommitment(i, { piece: undefined })}>Retirer</Button>
+                        </div>
+                    )}
                     </div>
                 ))}
                 {invalidPeriods && <p className="text-sm text-destructive">Une fin de période précède son début.</p>}

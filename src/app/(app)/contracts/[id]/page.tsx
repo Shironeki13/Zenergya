@@ -91,6 +91,7 @@ import { TrusteeChangeDialog } from "@/components/contracts/events/TrusteeChange
 import { BeChangeDialog } from "@/components/contracts/events/BeChangeDialog";
 import { SiteImportDialog } from "@/components/contracts/SiteImportDialog";
 import { ContractEInvoicingCard } from "@/components/contracts/EInvoicingCard";
+import { PiecesJointesFacturesCard } from "@/components/contracts/pieces-jointes-factures";
 
 const ONGLETS_CONTRAT = ['synthese', 'sites', 'factures', 'budget', 'rfe', 'p1', 'historique'] as const;
 type OngletContrat = typeof ONGLETS_CONTRAT[number];
@@ -611,7 +612,10 @@ export default function ContractDetailPage() {
         </TabsContent>
 
         <TabsContent value="rfe" className="mt-4">
-          <ContractEInvoicingCard contract={contract} client={client} onSaved={reloadData} />
+          <div className="space-y-4">
+            <ContractEInvoicingCard contract={contract} client={client} onSaved={apresValidation} />
+            <PiecesJointesFacturesCard contract={contract} sites={sites} onSaved={apresValidation} />
+          </div>
         </TabsContent>
 
         {aDuP1 && (

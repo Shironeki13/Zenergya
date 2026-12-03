@@ -18,7 +18,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ChevronLeft, Mail, FileDown, FileSpreadsheet, Loader2, MinusCircle } from 'lucide-react';
+import { ChevronLeft, Mail, FileDown, FileSpreadsheet, Loader2, MinusCircle, Paperclip } from 'lucide-react';
+import { LIBELLE_ORIGINE, mo } from '@/lib/billing/pieces-jointes';
 import { EmissionAvoirs } from '@/components/billing/emission-avoirs';
 import { aAnnexeP1 } from '@/lib/billing/p1-annexe';
 import { Logo } from '@/components/logo';
@@ -198,6 +199,27 @@ export default function InvoiceDetailPage() {
           </Button>
         </div>
       </div>
+      {(invoice.piecesJointes?.length ?? 0) > 0 && (
+        <div className="max-w-4xl mx-auto mb-4 rounded-md border p-3 text-sm" data-bloc="pieces-jointes">
+          <div className="flex flex-wrap items-center gap-2">
+            <Paperclip className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">Pièces jointes</span>
+            {invoice.pdfFusionne && (
+              <Button variant="outline" size="sm" className="ml-auto h-7" asChild title="Facture suivie des pièces jointes, en un seul PDF">
+                <a href={`/api/documents/invoices/${invoice.id}/pieces?fusion=1`} target="_blank" rel="noopener noreferrer"><FileDown className="h-4 w-4 mr-1" />PDF complet ({mo(invoice.pdfFusionne.size)})</a>
+              </Button>
+            )}
+          </div>
+          <ul className="mt-1 space-y-0.5">
+            {invoice.piecesJointes!.map((p, i) => (
+              <li key={p.path}>
+                <a href={`/api/documents/invoices/${invoice.id}/pieces?n=${i + 1}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{p.nom}</a>
+                <span className="ml-2 text-xs text-muted-foreground">{LIBELLE_ORIGINE[p.origine]}{p.origine === 'engagement' ? ` ${p.source}` : ''} — {mo(p.taille)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="p-8 rounded-lg border bg-card text-card-foreground shadow-sm max-w-4xl mx-auto">
         <header className="flex justify-between items-start pb-8">
           <div>

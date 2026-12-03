@@ -259,7 +259,10 @@ export async function archiveDocumentSafely(kind: ArchivedKind, id: string): Pro
         await archiveDocument(kind, id);
     } catch (error) {
         console.error(`Archivage du PDF impossible (${kind} ${id}) :`, error);
+        return;
     }
+    // Pièces jointes figées à côté du PDF archivé (jamais bloquant pour l'émission).
+    if (kind === 'invoice') await (await import('./pieces-jointes-admin')).joindrePiecesSafely(id);
 }
 
 /**

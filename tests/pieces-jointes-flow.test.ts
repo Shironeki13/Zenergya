@@ -1,0 +1,80 @@
+// Pièces jointes aux factures (émulateur) : dépôt, figement à l'émission, fusion, pièce ponctuelle : npm run test:billing
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { PDFDocument } from 'pdf-lib';
+import { adminBucket, adminDb } from '../src/lib/firebase-admin';
+import { deposerPiece, joindrePieces, lirePieceContrat, lirePieceFacture } from '../src/services/pieces-jointes-admin';
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('À lancer via « npm run test:billing » (émulateur requis).');
+const pdf = async (pages: number) => { const d = await PDFDocument.create(); for (let i = 0; i < pages; i++) d.addPage(); return d.save(); };
+// PNG 1×1 transparent.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const pages = async (b: Uint8Array) => (await PDFDocument.load(b)).getPageCount();
+
+const facture = async (id: string, contractId: string, extra: object = {}) => {
+    const path = `archives/pj-co/invoices/2026/${id}.pdf`;
+    await adminBucket().file(path).save(Buffer.from(await pdf(1)), { contentType: 'application/pdf' });
+    await adminDb.collection('invoices').doc(id).set({
+        invoiceNumber: `FA-${id}`, contractId, clientId: 'pj-c', date: '2026-04-02T09:00:00.000Z', status: 'due', periodStartDate: '2026-01-01', periodEndDate: '2026-03-31',
+        lineItems: [], subtotal: 0, tax: 0, total: 0, pdf: { path, sha256: 'x', size: 1, generatedAt: '2026-04-02' }, ...extra,
+    });
+};
+
+let bc: Awaited<ReturnType<typeof deposerPiece>>['piece'];
+before(async () => {
+    bc = (await deposerPiece('pj-k1', { nom: 'bon de commande.pdf', type: 'application/pdf', octets: await pdf(2) }, 'a@v.fr')).piece;
+    const annexe = (await deposerPiece('pj-k1', { nom: 'photo.png', type: 'image/png', octets: PNG }, 'a@v.fr')).piece;
+    const pv = (await deposerPiece('pj-k1', { nom: 'pv.pdf', type: 'application/pdf', octets: await pdf(1) }, 'a@v.fr')).piece;
+    await adminDb.collection('contracts').doc('pj-k1').set({
+        clientId: 'pj-c', chorus: { framework: 'A1', legalCommitments: [{ number: 'EJ-1', startDate: '2026-01-01', endDate: '2026-09-30', piece: bc }] },
+        annexesFacture: [{ ...annexe, mode: 'toujours' }, { ...pv, mode: 'prochaine' }],
+    });
+    await adminDb.collection('contracts').doc('pj-k2').set({ ...(await adminDb.collection('contracts').doc('pj-k1').get()).data(), modePiecesJointes: 'fusionnees' });
+});
+
+test('dépôt : PDF conservé (pages, empreinte), image convertie en PDF ; formats et tailles refusés', async () => {
+    assert.equal(bc.pages, 2);
+    assert.match(bc.path, /^contracts\/pj-k1\/pieces-factures\/\d+-bon_de_commande\.pdf$/);
+    assert.equal((await lirePieceContrat('pj-k1', bc.path)).length, bc.taille);
+    await assert.rejects(lirePieceContrat('pj-k2', bc.path), /Pièce inconnue/);
+    const img = (await adminDb.collection('contracts').doc('pj-k1').get()).get('annexesFacture')[0];
+    assert.equal(img.nom, 'photo.pdf');
+    assert.equal(await pages(await lirePieceContrat('pj-k1', img.path)), 1);
+    await assert.rejects(deposerPiece('pj-k1', { nom: 'a.docx', type: 'application/msword', octets: new Uint8Array(10) }, 'a'), /PDF, PNG ou JPEG/);
+    await assert.rejects(deposerPiece('pj-k1', { nom: 'a.pdf', type: 'application/pdf', octets: new Uint8Array(10) }, 'a'), /PDF illisible/);
+    const gros = await PDFDocument.create(); gros.addPage(); await gros.attach(randomBytes(4.5 * 1024 * 1024), 'bruit.bin');
+    const r = await deposerPiece('pj-k1', { nom: 'gros.pdf', type: 'application/pdf', octets: await gros.save() }, 'a');
+    assert.match(r.alerte ?? '', /au-delà des 4 Mo/);
+});
+
+test('émission : pièces figées à côté du PDF archivé, pièce ponctuelle consommée, idempotent', async () => {
+    await facture('pj-f1', 'pj-k1');
+    const figees = await joindrePieces('pj-f1');
+    assert.deepEqual(figees.map(p => `${p.origine}:${p.nom}`), ['engagement:bon de commande.pdf', 'contrat:photo.pdf', 'ponctuelle:pv.pdf']);
+    assert.equal(figees[0].path, 'archives/pj-co/invoices/2026/pj-f1_PJ1_bon_de_commande.pdf');
+    const inv = (await adminDb.collection('invoices').doc('pj-f1').get()).data()!;
+    assert.equal(inv.piecesJointes.length, 3);
+    assert.equal(inv.pdfFusionne, undefined);
+    const pv = (await adminDb.collection('contracts').doc('pj-k1').get()).get('annexesFacture')[1];
+    assert.equal(pv.utiliseePar.numero, 'FA-pj-f1');
+    const { buffer, filename } = await lirePieceFacture('pj-f1', 0);
+    assert.equal(await pages(buffer), 2);
+    assert.equal(filename, 'FA-pj-f1_PJ1_bon_de_commande.pdf');
+    assert.equal((await joindrePieces('pj-f1')).length, 3);
+    // Facture suivante : la pièce ponctuelle n'est plus jointe.
+    await facture('pj-f2', 'pj-k1');
+    assert.deepEqual((await joindrePieces('pj-f2')).map(p => p.origine), ['engagement', 'contrat']);
+});
+
+test('mode fusionné : PDF complet (facture puis pièces) ; proforma ignoré ; pièce altérée refusée', async () => {
+    await facture('pj-f3', 'pj-k2');
+    await joindrePieces('pj-f3');
+    const { buffer } = await lirePieceFacture('pj-f3', 'fusion');
+    assert.equal(await pages(buffer), 1 + 2 + 1 + 1);
+    await facture('pj-pro', 'pj-k2', { status: 'proforma' });
+    assert.deepEqual(await joindrePieces('pj-pro'), []);
+    await adminBucket().file(bc.path).save(Buffer.from(await pdf(3)));
+    await facture('pj-f4', 'pj-k1');
+    await assert.rejects(joindrePieces('pj-f4'), /modifiée depuis son dépôt/);
+});

@@ -10,6 +10,7 @@ import {
 import { precedentDe, type Precedent } from '@/lib/billing/controle';
 import { controleSelection, echeancesDues, lignesRetenues, type EcheanceDue } from '@/lib/billing/selection';
 import { toDay } from '@/lib/services/site-amounts';
+import { piecesApercu, type PiecesApercu } from '@/services/pieces-jointes-admin';
 import { facturesEnergieDesSites } from '@/services/factures-energie-admin';
 import {
     getActivities, getClient, getContract, getIndexValues, getIndices, getInvoicesByContract, resolveIssuingCompany, resolvePaymentTerm,
@@ -328,7 +329,31 @@ export type ApercuFacturation = {
     precedent: Precedent;
     /** Adressage incomplet (représentant ou payeur sans adresse connue) : à regarder avant d'émettre. */
     adressage?: string[];
+    /** Pièces qui seraient jointes à la facture (bon de commande de l'engagement, annexes du contrat) et alertes de taille. */
+    pieces?: PiecesApercu;
 };
+
+/** Pièces jointes de l'aperçu : contrat entier, ou site par site en « une facture par site ». */
+function piecesDeLApercu(contract: Contract, echeances: EcheanceDue[], date: string): PiecesApercu | undefined {
+    if (!echeances.length) return undefined;
+    const debut = echeances.map(e => e.debut).sort()[0], fin = echeances.map(e => e.fin).sort().at(-1);
+    if (contract.invoicingType !== 'par-site') {
+        const a = piecesApercu(contract, { date, debut, fin });
+        return a.pieces.length ? a : undefined;
+    }
+    const parSite = new Map(echeances.map(e => [e.siteIds[0], e.site]));
+    const vus = new Set<string>();
+    const out: PiecesApercu = { pieces: [], mode: contract.modePiecesJointes ?? 'separees', alertes: [] };
+    for (const [siteId, site] of parSite) {
+        const a = piecesApercu(contract, { date, debut, fin, siteId, site });
+        for (const p of a.pieces) {
+            const cle = `${p.origine}|${p.nom}|${p.site ?? ''}`;
+            if (!vus.has(cle)) { vus.add(cle); out.pieces.push(p); }
+        }
+        for (const m of a.alertes) if (!out.alertes.includes(m)) out.alertes.push(m);
+    }
+    return out.pieces.length ? out : undefined;
+}
 
 export async function apercuFacturation(contractId: string, jusquAu?: string): Promise<ApercuFacturation> {
     const contract = await getContract(contractId);
@@ -350,6 +375,7 @@ export async function apercuFacturation(contractId: string, jusquAu?: string): P
         contrat, jusquAu: until, prochaine, echeances: echeancesDues(due), blocages: (due.bloquees ?? []).length ? [] : due.errors, avertissements: due.warnings,
         paiement: (term as { deadline?: string } | null)?.deadline?.trim() || null,
         precedent: precedentDe(invoices as Parameters<typeof precedentDe>[0]),
+        ...(() => { const p = piecesDeLApercu(contract, echeancesDues(due), toDay(new Date())!); return p ? { pieces: p } : {}; })(),
         ...(client && (client.representedBy?.trim() || client.payer?.trim()) && { adressage: manquesAdressage(client, await listerTiers()) }),
     };
 }

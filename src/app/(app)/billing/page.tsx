@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Eye, EyeOff, FileText, Loader2, Receipt, Maximize2, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Eye, EyeOff, FileText, Loader2, Paperclip, Receipt, Maximize2, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { PastilleActivite } from '@/components/ui/pastilles';
@@ -23,6 +23,7 @@ import { fileFacturation, libelleRetard, suivant, type ContratAFacturer } from '
 import { frDay, vatTotals } from '@/lib/billing/contract-billing';
 import { basculer, basculerPlusieurs, cochable, controleSelection, etatGroupe, lienBlocage, lignesRetenues, type EcheanceDue } from '@/lib/billing/selection';
 import type { ApercuFacturation } from '@/services/contract-billing-admin';
+import { LIBELLE_ORIGINE, mo } from '@/lib/billing/pieces-jointes';
 
 const eur = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const jourParis = (d: string) => new Date(d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
@@ -433,6 +434,25 @@ function Facturation() {
                             </div>
                         </div>
                         {anomalies.length > 0 && selection.length > 0 && <p className="text-sm text-destructive">{anomalies.join(' ')}</p>}
+                        <div className="space-y-1 rounded-md border p-3 text-sm" data-bloc="pieces-jointes">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Pièces jointes{apercu.pieces ? ` (${apercu.pieces.mode === 'fusionnees' ? 'fusionnées avec la facture' : 'séparées'})` : ''}
+                                </p>
+                                <Link href={`/contracts/${apercu.contrat.id}?onglet=rfe`} className="text-xs text-primary hover:underline">Gérer les pièces du contrat</Link>
+                            </div>
+                            {apercu.pieces ? (
+                                <ul className="space-y-0.5">
+                                    {apercu.pieces.pieces.map(p => (
+                                        <li key={`${p.origine}|${p.nom}|${p.site ?? ''}`} className="flex flex-wrap items-center gap-x-2">
+                                            <Paperclip className="h-3.5 w-3.5 text-muted-foreground" /><span className="font-medium">{p.nom}</span>
+                                            <span className="text-xs text-muted-foreground">{LIBELLE_ORIGINE[p.origine]} — {p.detail}{p.site ? ` — ${p.site}` : ''} — {mo(p.taille)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : <p className="text-xs text-muted-foreground">Aucune : ni bon de commande sur l'engagement en vigueur, ni annexe du contrat.</p>}
+                            {apercu.pieces?.alertes.map(a => <p key={a} className="flex items-start gap-2 text-amber-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{a}</p>)}
+                        </div>
                         {alertes.length > 0 && (
                             <div className="space-y-2 rounded-md border p-3" data-bloc="controle-emission">
                                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contrôle avant émission</p>
